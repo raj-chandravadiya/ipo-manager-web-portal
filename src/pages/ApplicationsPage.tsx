@@ -1,0 +1,737 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Plus,
+  Search,
+  MoreVertical,
+  Eye,
+  X,
+  TrendingUp,
+  Archive,
+} from 'lucide-react';
+import { useData } from '@/context/DataContext';
+import { applicationApi, type ApplicationQueryParams } from '@/services/api';
+import type { Application } from '@/types';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Card, CardContent } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Toast } from '@/components/ui/Toast';
+import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
+import { SettleApplicationModal } from '@/components/applications/SettleApplicationModal';
+import { CloseApplicationModal } from '@/components/applications/CloseApplicationModal';
+import { formatINR, formatDate } from '@/utils/formatters';
+
+export const ApplicationsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { ipos, refreshApplications } = useData();
+
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [ipoFilter, setIpoFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('PENDING');
+
+  // Selected Application for "View Details" Modal
+  const [selectedApp, setSelectedApp] = useState<Application | null>(null);
+
+  // Application for "Settle Application" Modal
+  const [settlingApp, setSettlingApp] = useState<Application | null>(null);
+
+  // Application for "Close Application" Confirmation Modal
+  const [closingApp, setClosingApp] = useState<Application | null>(null);
+
+  // Toast feedback state
+  const [toast, setToast] = useState<{
+    isOpen: boolean;
+    variant: 'success' | 'error' | 'warning' | 'info';
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    variant: 'success',
+    title: '',
+    message: '',
+  });
+
+  // Fetch applications from API for the selected status
+  const fetchApplicationsByStatus = useCallback(async (status: string, ipoId?: string) => {
+    setLoading(true);
+    try {
+      const params: ApplicationQueryParams = {
+        status,
+        limit: 100,
+      };
+      if (ipoId && ipoId !== 'ALL') {
+        params.ipoId = Number(ipoId);
+      }
+      const res = await applicationApi.getApplications(params);
+      if (res && res.success && res.data?.applications) {
+        setApplications(res.data.applications);
+        setTotalCount(res.data.total ?? res.data.applications.length);
+      } else {
+        setApplications([]);
+        setTotalCount(0);
+      }
+    } catch (err) {
+      console.error('Failed to fetch applications for status:', status, err);
+      setApplications([]);
+      setTotalCount(0);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Trigger API call on mount and whenever statusFilter or ipoFilter changes
+  useEffect(() => {
+    fetchApplicationsByStatus(statusFilter, ipoFilter);
+  }, [statusFilter, ipoFilter, fetchApplicationsByStatus]);
+
+  // Three-dots dropdown menu state
+  const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Close action dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setActiveMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Reset all filters back to default (PENDING status)
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setIpoFilter('ALL');
+    setStatusFilter('PENDING');
+    setActiveMenuId(null);
+  };
+
+  // Filter returned status records by search query
+  const filteredApps = applications.filter((app) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    const matchIpo = app.ipo?.companyName?.toLowerCase().includes(q);
+    const matchHolder = app.dematAccount?.holderName?.toLowerCase().includes(q);
+    const matchRef = app.referenceNumber?.toLowerCase().includes(q);
+    const matchFunding = app.fundingSource?.displayLabel?.toLowerCase().includes(q);
+    return Boolean(matchIpo || matchHolder || matchRef || matchFunding);
+  });
+
+  // Dynamic Column Visibility based on active status filter
+  const showAllottedShares =
+    statusFilter === 'ALLOTMENT' ||
+    statusFilter === 'LISTED' ||
+    statusFilter === 'SETTLED' ||
+    statusFilter === 'CLOSED';
+
+  const showListingPrice =
+    statusFilter === 'LISTED' ||
+    statusFilter === 'SETTLED' ||
+    statusFilter === 'CLOSED';
+
+  const showCurrentPrice =
+    statusFilter === 'LISTED' ||
+    statusFilter === 'SETTLED' ||
+    statusFilter === 'CLOSED';
+
+  const showSellPrice =
+    statusFilter === 'SETTLED' ||
+    statusFilter === 'CLOSED';
+
+  const showRealizedProfit =
+    statusFilter === 'SETTLED' ||
+    statusFilter === 'CLOSED';
+
+  const showNetProfit =
+    statusFilter === 'CLOSED';
+
+  const showStatus = false;
+
+  // Compute total column count for table empty state
+  const totalColumnCount =
+    6 +
+    (showAllottedShares ? 1 : 0) +
+    (showListingPrice ? 1 : 0) +
+    (showCurrentPrice ? 1 : 0) +
+    (showSellPrice ? 1 : 0) +
+    (showRealizedProfit ? 1 : 0) +
+    (showNetProfit ? 1 : 0) +
+    (showStatus ? 1 : 0) +
+    1;
+
+  const isFiltersActive =
+    searchQuery.trim() !== '' || ipoFilter !== 'ALL' || statusFilter !== 'PENDING';
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      {/* Top Header */}
+      <PageHeader
+        title="Applications"
+        description="Follow every bid from funding through allotment, refund and settlement."
+        actions={
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => navigate('/applications/new')}
+            className="gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Applications</span>
+          </Button>
+        }
+      />
+
+      {/* Main Application Register Card */}
+      <Card>
+        <CardContent className="space-y-4">
+          {/* Controls Row: Search + IPO selector */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <Input
+                label="Search issues"
+                placeholder="Search by IPO, holder or reference"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                prefixIcon={<Search className="w-4 h-4 text-slate-400" />}
+              />
+            </div>
+            <div>
+              <Select
+                label="IPO"
+                value={ipoFilter}
+                onChange={(e) => setIpoFilter(e.target.value)}
+                options={[
+                  { value: 'ALL', label: 'All IPOs' },
+                  ...ipos.map((i) => ({ value: i.id.toString(), label: i.companyName })),
+                ]}
+              />
+            </div>
+          </div>
+
+          {/* Status Filter Tabs with Reset Button aligned on the right, matching IPO page */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+            <SegmentedControl
+              value={statusFilter}
+              onChange={(v) => {
+                setStatusFilter(v);
+                setActiveMenuId(null);
+              }}
+              options={[
+                { value: 'PENDING', label: 'Pending' },
+                { value: 'ALLOTMENT', label: 'Alloted / Not Alloted' },
+                { value: 'LISTED', label: 'Listed' },
+                { value: 'SETTLED', label: 'Settled' },
+                { value: 'CLOSED', label: 'Closed' },
+              ]}
+            />
+
+            {isFiltersActive && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 font-medium transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Reset filters</span>
+              </button>
+            )}
+          </div>
+
+          {/* Directory Table */}
+          <div
+            ref={menuContainerRef}
+            className="overflow-x-auto min-h-[380px] rounded-lg border border-slate-200 mt-2"
+          >
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 whitespace-nowrap">
+                <tr>
+                  <th className="py-3 px-4">IPO</th>
+                  <th className="py-3 px-4">Demat Holder</th>
+                  <th className="py-3 px-4">Funding Source</th>
+                  <th className="py-3 px-4">Applied Lots / Shares</th>
+                  <th className="py-3 px-4">Share Price</th>
+                  <th className="py-3 px-4">Commission</th>
+
+                  {showAllottedShares && (
+                    <th className="py-3 px-4">Alloted Shares</th>
+                  )}
+                  {showListingPrice && (
+                    <th className="py-3 px-4">Listing Price</th>
+                  )}
+                  {showCurrentPrice && (
+                    <th className="py-3 px-4">Current Price</th>
+                  )}
+                  {showSellPrice && (
+                    <th className="py-3 px-4">Sell Price</th>
+                  )}
+                  {showRealizedProfit && (
+                    <th className="py-3 px-4">Realized Profit</th>
+                  )}
+                  {showNetProfit && (
+                    <th className="py-3 px-4">Net Profit</th>
+                  )}
+                  {showStatus && (
+                    <th className="py-3 px-4">Status</th>
+                  )}
+
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {loading ? (
+                  <tr>
+                    <td
+                      colSpan={totalColumnCount}
+                      className="py-12 text-center text-slate-500"
+                    >
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <div className="w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+                        <span className="text-xs font-medium text-slate-500">
+                          Loading applications...
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : filteredApps.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={totalColumnCount}
+                      className="py-12 text-center text-slate-400"
+                    >
+                      No applications found for this status.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredApps.map((app) => {
+                    const isMenuOpen = activeMenuId === app.id;
+
+                    const sharePrice =
+                      app.ipo?.maxPrice != null
+                        ? app.ipo.maxPrice
+                        : app.appliedAmount && app.sharesApplied
+                        ? app.appliedAmount / app.sharesApplied
+                        : null;
+
+                    return (
+                      <tr
+                        key={app.id}
+                        className="hover:bg-slate-50/60 transition-colors"
+                      >
+                        {/* 1. IPO & Reference */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedApp(app)}
+                            className="font-semibold text-slate-900 hover:text-[#0e4b3e] transition-colors block text-left cursor-pointer"
+                          >
+                            {app.ipo?.companyName || '—'}
+                          </button>
+                        </td>
+
+                        {/* 2. Demat Holder */}
+                        <td className="py-3.5 px-4 font-medium text-slate-800 whitespace-nowrap">
+                          {app.dematAccount?.holderName || '—'}
+                        </td>
+
+                        {/* 3. Funding Source */}
+                        <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">
+                          {app.fundingSource?.displayLabel || '—'}
+                        </td>
+
+                        {/* 4. Combined Applied Lots / Shares (Category, Lots, Shares) */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="font-semibold text-slate-800">
+                            {app.lotsApplied}{' '}
+                            {app.lotsApplied === 1 ? 'Lot' : 'Lots'} (
+                            {app.sharesApplied} shares)
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                            {app.category?.displayName ||
+                              app.category?.code ||
+                              'Retail'}
+                          </div>
+                        </td>
+
+                        {/* 5. Share Price (Cut-off / issue price) */}
+                        <td className="py-3.5 px-4 font-semibold text-slate-900 whitespace-nowrap">
+                          {sharePrice != null ? formatINR(sharePrice) : '—'}
+                        </td>
+
+                        {/* 6. Commission */}
+                        <td className="py-3.5 px-4 text-slate-700 font-medium whitespace-nowrap">
+                          {app.commissionRate ? `${app.commissionRate}%` : '0%'}
+                        </td>
+
+                        {/* Contextual Column: Alloted Shares */}
+                        {showAllottedShares && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {app.sharesAllotted > 0 ? (
+                              <div>
+                                <div className="font-semibold text-emerald-800">
+                                  {app.sharesAllotted} shares
+                                </div>
+                                {app.allottedAmount > 0 && (
+                                  <div className="text-[11px] text-emerald-700 font-medium">
+                                    {formatINR(app.allottedAmount)}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="font-medium text-slate-500">
+                                0 shares
+                              </span>
+                            )}
+                          </td>
+                        )}
+
+                        {/* Contextual Column: Listing Price */}
+                        {showListingPrice && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {app.ipo?.listingPrice != null ? (
+                              <div>
+                                <div className="font-semibold text-slate-900">
+                                  {formatINR(app.ipo.listingPrice)}
+                                </div>
+                                {app.ipo?.listingPercentage != null && (
+                                  <div className="text-[11px] font-medium text-emerald-700">
+                                    +{app.ipo.listingPercentage.toFixed(2)}%
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">
+                                {app.ipo?.listingDate
+                                  ? formatDate(app.ipo.listingDate)
+                                  : '—'}
+                              </span>
+                            )}
+                          </td>
+                        )}
+
+                        {/* Contextual Column: Current Price */}
+                        {showCurrentPrice && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {app.ipo?.currentPrice != null ? (
+                              <div>
+                                <div className="font-semibold text-slate-900">
+                                  {formatINR(app.ipo.currentPrice)}
+                                </div>
+                                {app.ipo?.currentPercentage != null && (
+                                  <div
+                                    className={`text-[11px] font-medium ${
+                                      app.ipo.currentPercentage >= 0
+                                        ? 'text-emerald-700'
+                                        : 'text-rose-600'
+                                    }`}
+                                  >
+                                    {app.ipo.currentPercentage >= 0 ? '+' : ''}
+                                    {app.ipo.currentPercentage.toFixed(2)}%
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        )}
+
+                        {/* Contextual Column: Sell Price */}
+                        {showSellPrice && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {app.salePrice != null ? (
+                              <div>
+                                <div className="font-semibold text-slate-900">
+                                  {formatINR(app.salePrice)}
+                                </div>
+                                {app.saleDate && (
+                                  <div className="text-[11px] text-slate-400 font-medium">
+                                    {formatDate(app.saleDate)}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        )}
+
+                        {/* Contextual Column: Realized Profit (Gross profit) */}
+                        {showRealizedProfit && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {app.grossProfit != null ? (
+                              <div
+                                className={`font-semibold ${
+                                  app.grossProfit >= 0
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-600'
+                                }`}
+                              >
+                                {app.grossProfit >= 0 ? '+' : ''}
+                                {formatINR(app.grossProfit)}
+                              </div>
+                            ) : app.netProfit != null ? (
+                              <div
+                                className={`font-semibold ${
+                                  app.netProfit >= 0
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-600'
+                                }`}
+                              >
+                                {app.netProfit >= 0 ? '+' : ''}
+                                {formatINR(app.netProfit)}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        )}
+
+                        {/* Contextual Column: Net Profit (Post-commission with ROI) */}
+                        {showNetProfit && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {app.netProfit != null ? (
+                              <div>
+                                <div
+                                  className={`font-semibold ${
+                                    app.netProfit >= 0
+                                      ? 'text-emerald-700'
+                                      : 'text-rose-600'
+                                  }`}
+                                >
+                                  {app.netProfit >= 0 ? '+' : ''}
+                                  {formatINR(app.netProfit)}
+                                </div>
+                                {app.roiPercentage != null && (
+                                  <div className="text-[11px] text-slate-500 font-medium">
+                                    {app.roiPercentage >= 0 ? '+' : ''}
+                                    {app.roiPercentage.toFixed(2)}% ROI
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        )}
+
+                        {/* Contextual Column: Status (Visible on ALL view) */}
+                        {showStatus && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {app.status?.code === 'CLOSED' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-purple-50 text-purple-800 border border-purple-200">
+                                Closed
+                              </span>
+                            ) : app.status?.code === 'SETTLED' || app.settlementStatus?.code === 'SETTLED' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                Settled
+                              </span>
+                            ) : app.status?.code === 'LISTED' || app.ipo?.status?.code === 'LISTED' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                                Listed
+                              </span>
+                            ) : app.status?.code === 'ALLOTMENT' || app.status?.code === 'ALLOTTED' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">
+                                {(app.sharesAllotted || 0) > 0 ? 'Alloted' : 'Not Alloted'}
+                              </span>
+                            ) : app.status?.code === 'PARTIALLY_ALLOTTED' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                Partial
+                              </span>
+                            ) : app.status?.code === 'NOT_ALLOTTED' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                Not Allotted
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+                                Pending
+                              </span>
+                            )}
+                          </td>
+                        )}
+
+                        {/* Action Column (Three-dots button with strictly ONE action: View Details) */}
+                        <td className="py-3.5 px-4 text-right relative whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuId((prev) =>
+                                prev === app.id ? null : app.id
+                              );
+                            }}
+                            className={`p-1.5 rounded-lg border transition-colors inline-flex items-center justify-center ${
+                              isMenuOpen
+                                ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                            aria-label={`Actions for application ${app.referenceNumber}`}
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+
+                          {/* Action Dropdown Menu */}
+                          {isMenuOpen && (
+                            <div className="absolute right-4 mt-1.5 w-44 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1 z-40 text-left animate-in fade-in zoom-in-95 duration-100 divide-y divide-slate-100">
+                              <div className="py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuId(null);
+                                    setSelectedApp(app);
+                                  }}
+                                  className="w-full flex items-center px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-emerald-50/60 hover:text-[#0e4b3e] transition-colors cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                                  <span>View Details</span>
+                                </button>
+                              </div>
+
+                              {/* Settle Application: Available for Listed applications only (never in Alloted / Not Alloted or Pending) */}
+                              {statusFilter !== 'ALLOTMENT' &&
+                                app.status?.code !== 'ALLOTMENT' &&
+                                app.status?.code !== 'ALLOTTED' &&
+                                (app.status?.code === 'LISTED' ||
+                                  app.ipo?.status?.code === 'LISTED' ||
+                                  statusFilter === 'LISTED') &&
+                                app.status?.code !== 'SETTLED' &&
+                                app.settlementStatus?.code !== 'SETTLED' &&
+                                app.status?.code !== 'CLOSED' &&
+                                (app.sharesAllotted || 0) > 0 &&
+                                app.salePrice === null && (
+                                <div className="py-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveMenuId(null);
+                                      setSettlingApp(app);
+                                    }}
+                                    className="w-full flex items-center px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50/60 hover:text-[#0e4b3e] transition-colors cursor-pointer"
+                                  >
+                                    <TrendingUp className="w-3.5 h-3.5 mr-2 text-emerald-600" />
+                                    <span>Settle Application</span>
+                                  </button>
+                                </div>
+                              )}
+
+                              {/* Close Application: Available in "Settled" status only */}
+                              {(app.status?.code === 'SETTLED' ||
+                                app.settlementStatus?.code === 'SETTLED' ||
+                                statusFilter === 'SETTLED') &&
+                                app.status?.code !== 'CLOSED' && (
+                                <div className="py-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveMenuId(null);
+                                      setClosingApp(app);
+                                    }}
+                                    className="w-full flex items-center px-3.5 py-2 text-xs font-semibold text-purple-800 hover:bg-purple-50/70 hover:text-purple-950 transition-colors cursor-pointer"
+                                  >
+                                    <Archive className="w-3.5 h-3.5 mr-2 text-purple-600" />
+                                    <span>Close Application</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination bar */}
+          <div className="flex items-center justify-between text-xs text-slate-500 pt-2">
+            <div>
+              Showing {filteredApps.length} of {totalCount} records
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                disabled
+                className="px-3 py-1 rounded border border-slate-200 text-slate-400 cursor-not-allowed"
+              >
+                Previous
+              </button>
+              <span className="px-2.5 py-1 text-xs font-semibold bg-[#e8f5ee] text-[#0e4b3e] rounded border border-emerald-200">
+                1
+              </span>
+              <button
+                disabled
+                className="px-3 py-1 rounded border border-slate-200 text-slate-400 cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Upper-right Pop-up Toast */}
+      <Toast
+        isOpen={toast.isOpen}
+        onClose={() => setToast((prev) => ({ ...prev, isOpen: false }))}
+        variant={toast.variant}
+        title={toast.title}
+        message={toast.message}
+        duration={4000}
+      />
+
+      {/* Application Detail Modal with 3 Categories & 18 Values */}
+      <ApplicationDetailModal
+        isOpen={selectedApp !== null}
+        application={selectedApp ? applications.find((a) => a.id === selectedApp.id) || selectedApp : null}
+        onClose={() => setSelectedApp(null)}
+      />
+
+      {/* Settle Application Modal */}
+      <SettleApplicationModal
+        isOpen={settlingApp !== null}
+        application={settlingApp}
+        onClose={() => setSettlingApp(null)}
+        onSuccess={() => {
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Application Settled',
+            message: 'Sale price recorded and application marked as Settled.',
+          });
+          fetchApplicationsByStatus(statusFilter, ipoFilter);
+          refreshApplications();
+        }}
+      />
+
+      {/* Close Application Confirmation Modal */}
+      <CloseApplicationModal
+        isOpen={closingApp !== null}
+        application={closingApp}
+        onClose={() => setClosingApp(null)}
+        onSuccess={() => {
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Application Closed',
+            message: 'Application has been successfully closed and marked as archived.',
+          });
+          fetchApplicationsByStatus(statusFilter, ipoFilter);
+          refreshApplications();
+        }}
+      />
+    </div>
+  );
+};
+
+export default ApplicationsPage;

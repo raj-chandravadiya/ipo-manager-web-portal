@@ -1,0 +1,93 @@
+Project Architecture & Phased Roadmap
+Phase 1: Project Setup, Design System & Master Layout
+Project Initialization: Initialize Vite + React (TypeScript) + Tailwind CSS + Lucide Icons + React Router.
+Design System & Theme Tokens: Configure the exact forest green brand colors (#0e4b3e, #0a3d31, emerald accents), neutral surfaces, card styles, pills, status tags, and typography.
+Reusable UI Component Library: Buttons, Badges/Pills, Metric Cards, Data Tables with pagination, Form controls (Inputs, Selects, Segmented Toggles), Alert callouts, Modal/Drawer wrappers.
+Master App Shell:
+Left sidebar with "IPO Manager" branding, active route highlights, and bottom user profile card (Rajesh Kumar · Personal workspace · USER).
+Top navigation bar with breadcrumbs and live timestamp (06 Oct 2026 · 10:35 IST · RK).
+Layout container with consistent padding, card grids, and footer.
+Global Store & API Service Client: Axios client configured for /api/v1 with automatic JWT handling and mock data fallbacks.
+Phase 2: Authentication & User Profile
+Split-Screen Sign In (/login):
+Left side: Dark forest-green brand panel with illustrative portfolio card (₹44,625 net profit, equity curve, "Every bid. Every rupee. In perspective.").
+Right side: Email & Password form, error banners, input validation, and redirect to registration.
+Split-Screen Sign Up (/register):
+Same branded split-screen layout.
+Form with Full Name, Email, Password, PAN (10-char format validation), and Mobile (10-digit validation), plus terms notice and link to login.
+My Profile (/profile):
+Account identity card with avatar initials (RK), masked PAN, role badge, joined date, and status.
+Workspace access stats card, Self-holder identity preview card, and session sign-out controls.
+Phase 3: Demat Accounts & Funding Sources Subsystems
+Demat Accounts List (/demat-accounts):
+Metric summary cards (Total holders: 6, Self: 1, Family/friend: 3, Third party: 2).
+Search bar, ownership filter tabs (All, Self, Family / friend, Third party), and holder directory table with masked PAN/mobile and linked application counts.
+PAN uniqueness & record protection info cards.
+Add Demat Account (/demat-accounts/new):
+Ownership segmented toggle (Self / Family / friend / Third party).
+Dynamic form logic (Self auto-populates; Third-party hides PAN field; Family/friend enforces PAN/mobile validation).
+Ownership guide and duplicate PAN warning alerts.
+Edit Demat Account (/demat-accounts/:id/edit):
+Permitted field editor, linked investment records table, and deletion protection lock card.
+Funding Sources Management (/funding-sources & /funding-sources/new & /edit):
+Funding sources directory with auto-generated labels (e.g., POOJA_SHARMA-ICICI-ASBA-3318).
+Add/Edit form with Investor Type (Existing vs Other), Bank picker, Payment Method (UPI vs Net Banking ASBA), and dynamic account digits/UPI ID input.
+Live generated label preview sidebar card and privacy disclaimer.
+Phase 4: IPOs Market Directory & Issue Details
+IPOs Directory (/ipos):
+Top counters: Open for bidding (3), Upcoming (2), Allotment declared (2).
+Search, exchange segment filter (Main Board / SME), date range filter, and status filter pills (All, Upcoming, Open, Closed, Allotted, Listed).
+Market directory table showing price band, lot size, min investment, live GMP with percentage gain badge, subscription multiple, and dates.
+IPO Details View (/ipos/:id):
+Header with status pill and exchange badges (NSE / BSE).
+Key metrics grid: Price Band, Market Lot, Issue Size, Minimum Bid, Live GMP badge.
+4-milestone issue timeline (Open, Close, Allotment, Listing).
+Subscription breakdown table with tabs for By shares and By applications.
+Allotment declared status card, official registrar link card, and linked user applications widget.
+Phase 5: Applications Register, Single Bid & Bulk Bidding
+Applications Register (/applications):
+Multi-filter bar: Search, IPO picker, Ownership filter, Refund/Settlement filter.
+Status tabs (All, Pending, Allotted, Partially allotted, Not allotted).
+Lifecycle table displaying IPO reference, Demat holder, Funding source, Type/category, Lots/shares, Applied/funded amounts, Allotment status, Refund state, Settlement state, and Action button (View →).
+Allotment operations card and Editing rules guard card.
+New Application Form (/applications/new):
+Select open IPO, Demat holder, and Funding source.
+Application type (Normal / Third party) and Investor category pills (Retail, sHNI, bHNI, Shareholder).
+Live calculations: Lots 
+×
+× Cap price 
+=
+= Computed bid amount.
+Quota limit validator (Retail 
+≤
+≤ ₹2L, sHNI ₹2L–₹10L, bHNI > ₹10L).
+Optional bid identifier section and live review sidebar summary card.
+Create Bulk Applications (/applications/bulk):
+Common bid defaults: IPO, Funding source, Application type, Default category, Lots, Commission %.
+Multi-account selection table with row-level overrides and duplicate/eligibility checks.
+Batch review card (Total applications, total shares, total capital) and atomic submission guarantees info.
+Application Details View (/applications/:id):
+5-step application lifecycle tracker (Bid created → Allotment recorded → Listing → Share sale → Settlement).
+Linked bid details, bid & financial records matrix, available action buttons, and activity audit trail.
+Phase 6: Post-Bidding Lifecycle, Allotment Engine & Settlements
+Verify & Record Allotment Workspace (/applications/allotment):
+Registrar lookup form (IPO, Selected application, PAN / App No lookup toggle, live check trigger).
+Result preview card (Declared, Partially allotted, etc.) with state examples (Not declared, Not found, Registrar unavailable).
+Manual allotment recording form (Allotted, Partially allotted, Not allotted) with instant capital/refund preview.
+Batch record table for single IPO with one-click batch allotment confirmation.
+Record Share Sale (/applications/:id/sale):
+Allotted holding recap, sale details form (Shares sold, Sale price, Sale date, Commission %).
+Real-time Return Preview card (Gross revenue, Gross profit, Commission deducted, Net profit, Net ROI %).
+Record Refund (/applications/:id/refund):
+Bid & allotment recap, unblocked capital amount verification, positive amount validation, and refund received confirmation.
+Settle Investor Application (/applications/:id/settlement):
+Investor relationship recap, complete stage-by-stage financial breakdown table, settlement review card, and "Mark as Settled" confirmation.
+Phase 7: Portfolio Analytics Dashboard, UX Polish & Final Verification
+Main Dashboard (/dashboard):
+Net Realized Profit card with equity chart curve, ₹44,625 total, and 42.50% ROI badge.
+Capital allocation card (Applied, Funded, Allotted, Total refunds received vs pending).
+Return waterfall (Gross revenue, Gross profit, Commissions).
+Application status distribution visual bar.
+Performance by IPO table & Performance by Demat account horizontal bar charts.
+Recent applications table and "Needs your attention" action banner (Pending refunds, declared allotments).
+Final Polish: Cross-check all screens against screenshots, responsiveness, clean transitions, and test build.

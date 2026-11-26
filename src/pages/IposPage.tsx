@@ -1,0 +1,723 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Link, useSearchParams, useLocation } from 'react-router-dom';
+import {
+  Search,
+  MoreVertical,
+  Eye,
+  FileText,
+  Layers,
+  CheckCircle2,
+  X,
+} from 'lucide-react';
+import { ipoApi, type ApiError } from '@/services/api';
+import type { IPO } from '@/types';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Card, CardContent } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Toast } from '@/components/ui/Toast';
+import { formatCurrency } from '@/utils/formatters';
+
+// In-memory filter state preservation across component unmounts (zero browser persistent storage)
+export interface IpoFilterState {
+  status: string;
+  segment: 'ALL' | 'MAIN_BOARD' | 'SME';
+  search: string;
+  page: number;
+  limit: number;
+}
+
+let preservedIpoFilters: IpoFilterState = {
+  status: 'OPEN',
+  segment: 'ALL',
+  search: '',
+  page: 1,
+  limit: 20,
+};
+
+export function getPreservedIpoUrl(): string {
+  const params = new URLSearchParams();
+  if (preservedIpoFilters.status) {
+    params.set('status', preservedIpoFilters.status);
+  }
+  if (preservedIpoFilters.segment && preservedIpoFilters.segment !== 'ALL') {
+    params.set('segment', preservedIpoFilters.segment);
+  }
+  if (preservedIpoFilters.search && preservedIpoFilters.search.trim()) {
+    params.set('search', preservedIpoFilters.search.trim());
+  }
+  if (preservedIpoFilters.page && preservedIpoFilters.page > 1) {
+    params.set('page', String(preservedIpoFilters.page));
+  }
+  if (preservedIpoFilters.limit && preservedIpoFilters.limit !== 20) {
+    params.set('limit', String(preservedIpoFilters.limit));
+  }
+  const qs = params.toString();
+  return qs ? `/ipos?${qs}` : '/ipos';
+}
+
+export const IposPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+
+  // Read initial filters from URL search params (first priority) or in-memory cache (second priority)
+  const getInitialFilters = (): IpoFilterState => {
+    const urlStatus = searchParams.get('status');
+    const urlSegment = searchParams.get('segment');
+    const urlSearch = searchParams.get('search');
+    const urlPage = searchParams.get('page');
+    const urlLimit = searchParams.get('limit');
+
+    const status = urlStatus || preservedIpoFilters.status || 'OPEN';
+    const segment = (urlSegment as 'ALL' | 'MAIN_BOARD' | 'SME') || preservedIpoFilters.segment || 'ALL';
+    const search = urlSearch !== null ? urlSearch : (preservedIpoFilters.search || '');
+    const pageNum = urlPage ? parseInt(urlPage, 10) : (preservedIpoFilters.page || 1);
+    const limitNum = urlLimit ? parseInt(urlLimit, 10) : (preservedIpoFilters.limit || 20);
+
+    return {
+      status,
+      segment: ['ALL', 'MAIN_BOARD', 'SME'].includes(segment) ? segment : 'ALL',
+      search,
+      page: isNaN(pageNum) || pageNum < 1 ? 1 : pageNum,
+      limit: isNaN(limitNum) || limitNum < 1 ? 20 : limitNum,
+    };
+  };
+
+  const initial = getInitialFilters();
+
+  // IPO Listing State
+  const [ipos, setIpos] = useState<IPO[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Pagination State (Default limit: 20 as requested)
+  const [page, setPage] = useState<number>(initial.page);
+  const [limit, setLimit] = useState<number>(initial.limit);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+
+  // Filter State (Default status: 'OPEN' as requested, NO 'ALL' option)
+  const [searchQuery, setSearchQuery] = useState<string>(initial.search);
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(initial.search);
+  const [segmentFilter, setSegmentFilter] = useState<'ALL' | 'MAIN_BOARD' | 'SME'>(initial.segment);
+  const [statusFilter, setStatusFilter] = useState<string>(initial.status);
+
+  // Track initial mount to prevent search debouncer from resetting restored page number
+  const isInitialMount = useRef(true);
+
+  // Action Menu State (Three-dots dropdown)
+  const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Upper-right Pop-up Toast for Backend Error Notifications
+  const [toast, setToast] = useState<{
+    isOpen: boolean;
+    variant: 'error' | 'success';
+    title?: string;
+    message: string;
+  }>({
+    isOpen: false,
+    variant: 'error',
+    message: '',
+  });
+
+  // Debounce search input by 350ms (avoid resetting page on initial mount)
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+    const handler = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(handler);
+  }, [searchQuery]);
+
+  // Sync state if URL search parameters change externally (e.g., browser back/forward)
+  useEffect(() => {
+    const urlStatus = searchParams.get('status');
+    const urlSegment = searchParams.get('segment');
+    const urlSearch = searchParams.get('search');
+    const urlPage = searchParams.get('page');
+    const urlLimit = searchParams.get('limit');
+
+    if (urlStatus && urlStatus !== statusFilter) {
+      setStatusFilter(urlStatus);
+    }
+    if (urlSegment && ['ALL', 'MAIN_BOARD', 'SME'].includes(urlSegment) && urlSegment !== segmentFilter) {
+      setSegmentFilter(urlSegment as 'ALL' | 'MAIN_BOARD' | 'SME');
+    }
+    const targetSearch = urlSearch ?? '';
+    if (targetSearch !== debouncedSearch) {
+      setSearchQuery(targetSearch);
+      setDebouncedSearch(targetSearch);
+    }
+    if (urlPage) {
+      const p = parseInt(urlPage, 10);
+      if (!isNaN(p) && p !== page) setPage(p);
+    }
+    if (urlLimit) {
+      const l = parseInt(urlLimit, 10);
+      if (!isNaN(l) && l !== limit) setLimit(l);
+    }
+  }, [searchParams]);
+
+  // Sync current filter state to URL query parameters and in-memory cache
+  useEffect(() => {
+    preservedIpoFilters = {
+      status: statusFilter,
+      segment: segmentFilter,
+      search: debouncedSearch,
+      page,
+      limit,
+    };
+
+    const params = new URLSearchParams();
+    if (statusFilter) {
+      params.set('status', statusFilter);
+    }
+    if (segmentFilter && segmentFilter !== 'ALL') {
+      params.set('segment', segmentFilter);
+    }
+    if (debouncedSearch && debouncedSearch.trim()) {
+      params.set('search', debouncedSearch.trim());
+    }
+    if (page > 1) {
+      params.set('page', String(page));
+    }
+    if (limit !== 20) {
+      params.set('limit', String(limit));
+    }
+
+    const newQuery = params.toString();
+    const currentQuery = location.search.replace(/^\?/, '');
+    if (newQuery !== currentQuery) {
+      setSearchParams(params, { replace: true });
+    }
+  }, [statusFilter, segmentFilter, debouncedSearch, page, limit, location.search, setSearchParams]);
+
+  // Close action dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setActiveMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Fetch IPOs from Backend API (requests only necessary data)
+  const fetchIpos = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await ipoApi.getIpos({
+        page,
+        limit,
+        search: debouncedSearch.trim() || undefined,
+        ipoType: segmentFilter !== 'ALL' ? segmentFilter : undefined,
+        status: statusFilter, // Always sends specific status like 'OPEN', 'UPCOMING', etc.
+      });
+
+      if (response && response.success && response.data) {
+        const rawIpos = response.data.ipos || [];
+        setIpos(rawIpos);
+        setTotal(response.data.total ?? rawIpos.length);
+        setTotalPages(response.data.totalPages ?? 1);
+      }
+    } catch (err: any) {
+      console.error('Failed to fetch IPOs from backend:', err);
+      const apiError = err as ApiError;
+      setToast({
+        isOpen: true,
+        variant: 'error',
+        title: 'Failed to load IPOs',
+        message:
+          apiError.message ||
+          'Unable to connect to the backend server. Please verify the API is running.',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [page, limit, debouncedSearch, segmentFilter, statusFilter]);
+
+  // Re-fetch on filter, limit, or page change
+  useEffect(() => {
+    fetchIpos();
+  }, [fetchIpos]);
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setDebouncedSearch('');
+    setSegmentFilter('ALL');
+    setStatusFilter('OPEN');
+    setPage(1);
+    setLimit(20);
+    preservedIpoFilters = {
+      status: 'OPEN',
+      segment: 'ALL',
+      search: '',
+      page: 1,
+      limit: 20,
+    };
+    setSearchParams(new URLSearchParams({ status: 'OPEN' }), { replace: true });
+  };
+
+  const formatShortDate = (dateStr?: string | null) => {
+    if (!dateStr) return '—';
+    try {
+      const d = new Date(dateStr);
+      return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    } catch {
+      return dateStr;
+    }
+  };
+
+  // Pagination display indices
+  const startIdx = total === 0 ? 0 : (page - 1) * limit + 1;
+  const endIdx = Math.min(page * limit, total);
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      {/* Upper-right Pop-up Toast */}
+      <Toast
+        isOpen={toast.isOpen}
+        onClose={() => setToast((prev) => ({ ...prev, isOpen: false }))}
+        variant={toast.variant}
+        title={toast.title}
+        message={toast.message}
+      />
+
+      {/* Top Header - No Top boxes (StatCards) and No Refresh button */}
+      <PageHeader
+        title="IPOs"
+        description="Track upcoming issues, bidding windows and allotment dates in one place."
+      />
+
+      {/* Main Table Card - No 'Market Directory' title or capture subtitle */}
+      <Card>
+        <CardContent className="p-6 space-y-5">
+          <div ref={menuContainerRef} className="space-y-5">
+          {/* Controls Row: Search + Modern Segment Selector */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            {/* Search Input */}
+            <div className="w-full md:max-w-md">
+              <Input
+                label="Search issues"
+                placeholder="Search by company or symbol"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                prefixIcon={<Search className="w-4 h-4 text-slate-400" />}
+              />
+            </div>
+
+            {/* Modern Segment Selector: All / Mainboard / SME (No dropdown) */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-slate-700">Exchange segment</span>
+              <div className="inline-flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/80 shadow-xs">
+                {[
+                  { value: 'ALL', label: 'All' },
+                  { value: 'MAIN_BOARD', label: 'Mainboard' },
+                  { value: 'SME', label: 'SME' },
+                ].map((seg) => {
+                  const isSelected = segmentFilter === seg.value;
+                  return (
+                    <button
+                      key={seg.value}
+                      type="button"
+                      onClick={() => {
+                        setSegmentFilter(seg.value as any);
+                        setPage(1);
+                      }}
+                      className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 ${
+                        isSelected
+                          ? 'bg-white text-[#0e4b3e] shadow-xs border border-emerald-100 font-bold'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
+                      }`}
+                    >
+                      {seg.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Status Filter Tabs (NO 'All' option, default is 'Open') */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+            <SegmentedControl
+              value={statusFilter}
+              onChange={(v) => {
+                setStatusFilter(v);
+                setPage(1);
+              }}
+              options={[
+                { value: 'OPEN', label: 'Open' },
+                { value: 'UPCOMING', label: 'Upcoming' },
+                { value: 'CLOSED', label: 'Closed' },
+                { value: 'ALLOTTED', label: 'Allotted' },
+                { value: 'LISTED', label: 'Listed' },
+              ]}
+            />
+
+            {(searchQuery || segmentFilter !== 'ALL' || statusFilter !== 'OPEN' || page > 1 || limit !== 20) && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 font-medium transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Reset filters</span>
+              </button>
+            )}
+          </div>
+
+          {/* IPO Data Table */}
+          <div className="overflow-x-auto rounded-lg border border-slate-200 min-h-[380px]">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="py-3 px-4">Company Name</th>
+                  <th className="py-3 px-4">Price Band</th>
+                  <th className="py-3 px-4">Lot Size</th>
+                  <th className="py-3 px-4">Issue Dates</th>
+                  <th className="py-3 px-4">Min. Investment</th>
+                  <th className="py-3 px-4">GMP</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {loading ? (
+                  // Loading skeleton rows
+                  Array.from({ length: 5 }).map((_, idx) => (
+                    <tr key={`skeleton-${idx}`} className="animate-pulse">
+                      <td className="py-3.5 px-4">
+                        <div className="h-4 bg-slate-200 rounded w-40"></div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="h-4 bg-slate-200 rounded w-20"></div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="h-4 bg-slate-200 rounded w-16"></div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="h-4 bg-slate-200 rounded w-24 mb-1"></div>
+                        <div className="h-3 bg-slate-100 rounded w-20"></div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="h-4 bg-slate-200 rounded w-20"></div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="h-4 bg-slate-200 rounded w-16"></div>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="h-6 w-6 bg-slate-200 rounded-full ml-auto"></div>
+                      </td>
+                    </tr>
+                  ))
+                ) : ipos.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-14 text-center text-slate-400">
+                      <p className="font-semibold text-slate-700 text-sm">No IPOs found</p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        No issues match your selected filters in the{' '}
+                        <span className="font-medium text-slate-600">{statusFilter}</span> window.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="mt-3 px-3 py-1.5 text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-md transition-colors"
+                      >
+                        Reset filters
+                      </button>
+                    </td>
+                  </tr>
+                ) : (
+                  ipos.map((ipo) => {
+                    const minInvestment = (ipo.maxPrice || 0) * (ipo.lotSize || 1);
+                    const isHistorical = ipo.status?.code === 'LISTED';
+                    const hasGmp =
+                      (ipo.gmpPrice !== null && ipo.gmpPrice !== undefined) ||
+                      (ipo.gmpPercentage !== null && ipo.gmpPercentage !== undefined);
+
+                    const isGmpPositive =
+                      (ipo.gmpPercentage !== null && ipo.gmpPercentage !== undefined && ipo.gmpPercentage > 0) ||
+                      (ipo.gmpPrice !== null && ipo.gmpPrice !== undefined && ipo.gmpPrice > 0);
+
+                    const isGmpNegative =
+                      (ipo.gmpPercentage !== null && ipo.gmpPercentage !== undefined && ipo.gmpPercentage < 0) ||
+                      (ipo.gmpPrice !== null && ipo.gmpPrice !== undefined && ipo.gmpPrice < 0);
+
+                    const gmpColorClass = isGmpPositive
+                      ? 'text-emerald-700'
+                      : isGmpNegative
+                      ? 'text-red-600'
+                      : 'text-slate-700';
+
+                    const segmentLabel =
+                      ipo.ipoType?.code === 'MAIN_BOARD'
+                        ? 'Mainboard'
+                        : ipo.ipoType?.code === 'SME'
+                        ? 'SME'
+                        : ipo.ipoType?.displayName || '';
+
+                    // Condition for line 2 of column 4:
+                    // If status is upcoming/open/closed: show Allotment Date
+                    // If status is allotted/listed: show List Date
+                    const isUpcomingOpenClosed =
+                      statusFilter === 'UPCOMING' ||
+                      statusFilter === 'OPEN' ||
+                      statusFilter === 'CLOSED';
+
+                    const isMenuOpen = activeMenuId === ipo.id;
+
+                    return (
+                      <tr
+                        key={ipo.id}
+                        className="hover:bg-slate-50/70 transition-colors"
+                      >
+                        {/* 1. Company Name Only (Status & Symbol removed; segment shown if 'All' selected) */}
+                        <td className="py-3.5 px-4">
+                          <Link
+                            to={`/ipos/${ipo.id}`}
+                            state={{ from: `${location.pathname}${location.search}` }}
+                            className="font-semibold text-slate-900 text-sm hover:text-[#0e4b3e] transition-colors block"
+                          >
+                            {ipo.companyName}
+                          </Link>
+                          {segmentFilter === 'ALL' && segmentLabel && (
+                            <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                              {segmentLabel}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* 2. Price Band Only */}
+                        <td className="py-3.5 px-4 font-medium text-slate-800">
+                          ₹{ipo.minPrice}–{ipo.maxPrice}
+                        </td>
+
+                        {/* 3. Lot Size Only (Separate Column) */}
+                        <td className="py-3.5 px-4 font-medium text-slate-700">
+                          {(ipo.lotSize || 0).toLocaleString('en-IN')} shares
+                        </td>
+
+                        {/* 4. Issue Dates (Line 1: open-close, Line 2: Allotment Date or List Date) */}
+                        <td className="py-3.5 px-4">
+                          <div className="font-medium text-slate-800">
+                            {formatShortDate(ipo.openDate)}–{formatShortDate(ipo.closeDate)}
+                          </div>
+                          {isUpcomingOpenClosed ? (
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              Allotment:{' '}
+                              <span className="text-slate-700 font-medium">
+                                {formatShortDate(ipo.allotmentDate)}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              List:{' '}
+                              <span className="text-slate-700 font-medium">
+                                {formatShortDate(ipo.listingDate)}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* 5. Minimum Investment Column */}
+                        <td className="py-3.5 px-4 font-semibold text-slate-900">
+                          {formatCurrency(minInvestment)}
+                        </td>
+
+                        {/* 6. GMP Column: Percentage first then price; Green if positive, Red if negative */}
+                        <td className="py-3.5 px-4">
+                          {hasGmp ? (
+                            <div className={`font-semibold ${gmpColorClass}`}>
+                              <span>
+                                {ipo.gmpPercentage !== null && ipo.gmpPercentage !== undefined
+                                  ? `${ipo.gmpPercentage > 0 ? '+' : ''}${ipo.gmpPercentage.toFixed(2)}%`
+                                  : ''}
+                              </span>
+                              {ipo.gmpPrice !== null && ipo.gmpPrice !== undefined && (
+                                <span className="text-[11px] ml-1 font-medium">
+                                  {ipo.gmpPercentage !== null && ipo.gmpPercentage !== undefined ? '· ' : ''}
+                                  {ipo.gmpPrice < 0 ? `-₹${Math.abs(ipo.gmpPrice)}` : `₹${ipo.gmpPrice}`}
+                                </span>
+                              )}
+                            </div>
+                          ) : isHistorical ? (
+                            <span className="text-slate-500 italic">Historical</span>
+                          ) : (
+                            <span className="text-slate-400">Not available</span>
+                          )}
+                        </td>
+
+                        {/* 7. Action Column (Three-dots button with contextual dropdown menu) */}
+                        <td className="py-3.5 px-4 text-right relative">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuId((prev) => (prev === ipo.id ? null : ipo.id));
+                            }}
+                            className={`p-1.5 rounded-lg border transition-colors inline-flex items-center justify-center ${
+                              isMenuOpen
+                                ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            }`}
+                            aria-label={`Actions for ${ipo.companyName}`}
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+
+                          {/* Contextual Action Dropdown Menu */}
+                          {isMenuOpen && (
+                            <div className="absolute right-4 mt-1.5 w-44 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1.5 z-40 text-left animate-in fade-in zoom-in-95 duration-100 divide-y divide-slate-100">
+                              {/* 1. View Details (Available for ALL statuses) */}
+                              <div className="py-0.5">
+                                <Link
+                                  to={`/ipos/${ipo.id}`}
+                                  state={{ from: `${location.pathname}${location.search}` }}
+                                  onClick={() => setActiveMenuId(null)}
+                                  className="flex items-center px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                                >
+                                  <Eye className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                                  <span>View Details</span>
+                                </Link>
+                              </div>
+
+                              {/* 2. Apply & Bulk Apply (For Open and Closed statuses) */}
+                              {(ipo.status?.code === 'OPEN' ||
+                                ipo.status?.code === 'CLOSED' ||
+                                statusFilter === 'OPEN' ||
+                                statusFilter === 'CLOSED') && (
+                                <div className="py-0.5">
+                                  <Link
+                                    to={`/applications/new?ipo=${ipo.id}`}
+                                    onClick={() => setActiveMenuId(null)}
+                                    className="flex items-center px-3.5 py-2 text-xs font-semibold text-[#0e4b3e] hover:bg-emerald-50/60 transition-colors"
+                                  >
+                                    <FileText className="w-3.5 h-3.5 mr-2 text-[#0e4b3e]" />
+                                    <span>Apply</span>
+                                  </Link>
+                                  <Link
+                                    to={`/applications/bulk?ipo=${ipo.id}`}
+                                    onClick={() => setActiveMenuId(null)}
+                                    className="flex items-center px-3.5 py-2 text-xs font-semibold text-[#0e4b3e] hover:bg-emerald-50/60 transition-colors"
+                                  >
+                                    <Layers className="w-3.5 h-3.5 mr-2 text-[#0e4b3e]" />
+                                    <span>Bulk Apply</span>
+                                  </Link>
+                                </div>
+                              )}
+
+                              {/* 3. Check Allotments (For Allotted and Listed statuses) */}
+                              {(ipo.status?.code === 'ALLOTTED' ||
+                                ipo.status?.code === 'LISTED' ||
+                                statusFilter === 'ALLOTTED' ||
+                                statusFilter === 'LISTED') && (
+                                <div className="py-0.5">
+                                  <Link
+                                    to={`/applications/allotment?ipo=${ipo.id}`}
+                                    onClick={() => setActiveMenuId(null)}
+                                    className="flex items-center px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50/60 transition-colors"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-emerald-600" />
+                                    <span>Check Allotments</span>
+                                  </Link>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Bar with Page Size Selection */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 pt-2 border-t border-slate-100">
+            {/* Showing Count + Page Size Dropdown */}
+            <div className="flex flex-wrap items-center gap-3">
+              <span>
+                Showing {startIdx}–{endIdx} of {total} issues
+              </span>
+
+              {/* Page Size Selector (Requirement 12, default 20) */}
+              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
+                <span className="text-slate-500">Show:</span>
+                <select
+                  value={limit}
+                  onChange={(e) => {
+                    setLimit(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="h-7 px-2 text-xs font-semibold bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-700 cursor-pointer shadow-2xs"
+                >
+                  <option value={10}>10 per page</option>
+                  <option value={20}>20 per page</option>
+                  <option value={50}>50 per page</option>
+                  <option value={100}>100 per page</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Pagination Controls */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1 || loading}
+                className="px-3 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed transition-colors"
+              >
+                Previous
+              </button>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+                .map((p, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  const showEllipsis = prev && p - prev > 1;
+
+                  return (
+                    <React.Fragment key={p}>
+                      {showEllipsis && <span className="px-1 text-slate-400">...</span>}
+                      <button
+                        type="button"
+                        onClick={() => setPage(p)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded border transition-colors ${
+                          page === p
+                            ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 font-bold'
+                            : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages || loading}
+                className="px-3 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed transition-colors"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default IposPage;
