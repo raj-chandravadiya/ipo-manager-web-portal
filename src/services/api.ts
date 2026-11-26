@@ -7,7 +7,8 @@ import type { User, IPO, DematAccount, FundingSource, Application } from '@/type
 // needs to be changed. All services and endpoints consume this single origin.
 // ============================================================================
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1';
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.PROD ? '/api/v1' : 'http://localhost:5000/api/v1');
 
 // Standard API response contracts matching backend ApiResponsePayload
 export interface ApiResponse<T = any> {

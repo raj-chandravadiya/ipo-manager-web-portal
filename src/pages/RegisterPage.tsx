@@ -211,7 +211,7 @@ export const RegisterPage: React.FC = () => {
         title: 'Backend Connection Error',
         message:
           err.message ||
-          'Unable to reach the backend server. Please verify the API is running on http://localhost:5000.',
+          'Unable to reach the backend server. Please check your network connection and server status.',
       });
     } finally {
       setIsLoading(false);
