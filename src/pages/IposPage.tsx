@@ -5,9 +5,9 @@ import {
   MoreVertical,
   Eye,
   FileText,
-  Layers,
   CheckCircle2,
   X,
+  Loader2,
 } from 'lucide-react';
 import { ipoApi, type ApiError } from '@/services/api';
 import type { IPO } from '@/types';
@@ -16,6 +16,7 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Toast } from '@/components/ui/Toast';
+import { CheckAllotmentModal } from '@/components/ipos/CheckAllotmentModal';
 import { formatCurrency } from '@/utils/formatters';
 
 // In-memory filter state preservation across component unmounts (zero browser persistent storage)
@@ -88,6 +89,8 @@ export const IposPage: React.FC = () => {
   // IPO Listing State
   const [ipos, setIpos] = useState<IPO[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cmpLoadingIds, setCmpLoadingIds] = useState<Record<number, boolean>>({});
+  const cmpRequestVersionRef = useRef(0);
 
   // Pagination State (Default limit: 20 as requested)
   const [page, setPage] = useState<number>(initial.page);
@@ -104,8 +107,9 @@ export const IposPage: React.FC = () => {
   // Track initial mount to prevent search debouncer from resetting restored page number
   const isInitialMount = useRef(true);
 
-  // Action Menu State (Three-dots dropdown)
+  // Action Menu State (Three-dots dropdown) & Check Allotment Modal
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
+  const [allotmentModalIpo, setAllotmentModalIpo] = useState<IPO | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Upper-right Pop-up Toast for Backend Error Notifications
@@ -210,6 +214,63 @@ export const IposPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Trigger one non-blocking batch CMP request for the current paginated LISTED IPOs
+  const fetchPaginatedBatchCmp = useCallback(async (pageIpos: IPO[]) => {
+    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const listedIpos = pageIpos.filter((i) => i.status?.code === 'LISTED');
+    if (listedIpos.length === 0) {
+      setCmpLoadingIds({});
+      return;
+    }
+
+    const staleIds = listedIpos
+      .filter((i) => {
+        const ts = i.currentPriceFetchedAt ? Date.parse(i.currentPriceFetchedAt) : NaN;
+        return Number.isNaN(ts) || nowMs - ts > TWO_HOURS_MS;
+      })
+      .map((i) => i.id);
+
+    if (staleIds.length === 0) {
+      setCmpLoadingIds({});
+      return;
+    }
+
+    const reqVersion = ++cmpRequestVersionRef.current;
+    setCmpLoadingIds(() => {
+      const next: Record<number, boolean> = {};
+      for (const id of staleIds) next[id] = true;
+      return next;
+    });
+
+    try {
+      const batchRes = await ipoApi.getBatchIpoCurrentPrices(staleIds);
+      if (cmpRequestVersionRef.current !== reqVersion) return;
+
+      if (batchRes?.success && batchRes.data?.items) {
+        const byId = new Map(batchRes.data.items.map((item) => [item.id, item]));
+        setIpos((prev) =>
+          prev.map((row) => {
+            const updated = byId.get(row.id);
+            if (!updated) return row;
+            return {
+              ...row,
+              currentPrice: updated.currentPrice,
+              currentPercentage: updated.currentPercentage,
+              currentPriceFetchedAt: updated.currentPriceFetchedAt,
+            };
+          }),
+        );
+      }
+    } catch (cmpErr) {
+      console.warn('Non-blocking batch CMP fetch notice:', cmpErr);
+    } finally {
+      if (cmpRequestVersionRef.current === reqVersion) {
+        setCmpLoadingIds({});
+      }
+    }
+  }, []);
+
   // Fetch IPOs from Backend API (requests only necessary data)
   const fetchIpos = useCallback(async () => {
     setLoading(true);
@@ -227,6 +288,7 @@ export const IposPage: React.FC = () => {
         setIpos(rawIpos);
         setTotal(response.data.total ?? rawIpos.length);
         setTotalPages(response.data.totalPages ?? 1);
+        void fetchPaginatedBatchCmp(rawIpos);
       }
     } catch (err: any) {
       console.error('Failed to fetch IPOs from backend:', err);
@@ -242,7 +304,7 @@ export const IposPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, debouncedSearch, segmentFilter, statusFilter]);
+  }, [page, limit, debouncedSearch, segmentFilter, statusFilter, fetchPaginatedBatchCmp]);
 
   // Re-fetch on filter, limit, or page change
   useEffect(() => {
@@ -386,6 +448,9 @@ export const IposPage: React.FC = () => {
                   <th className="py-3 px-4">Issue Dates</th>
                   <th className="py-3 px-4">Min. Investment</th>
                   <th className="py-3 px-4">GMP</th>
+                  {statusFilter === 'LISTED' && (
+                    <th className="py-3 px-4">Current Price</th>
+                  )}
                   <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
@@ -413,6 +478,11 @@ export const IposPage: React.FC = () => {
                       <td className="py-3.5 px-4">
                         <div className="h-4 bg-slate-200 rounded w-16"></div>
                       </td>
+                      {statusFilter === 'LISTED' && (
+                        <td className="py-3.5 px-4">
+                          <div className="h-4 bg-slate-200 rounded w-16"></div>
+                        </td>
+                      )}
                       <td className="py-3.5 px-4 text-right">
                         <div className="h-6 w-6 bg-slate-200 rounded-full ml-auto"></div>
                       </td>
@@ -420,7 +490,7 @@ export const IposPage: React.FC = () => {
                   ))
                 ) : ipos.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-14 text-center text-slate-400">
+                    <td colSpan={statusFilter === 'LISTED' ? 8 : 7} className="py-14 text-center text-slate-400">
                       <p className="font-semibold text-slate-700 text-sm">No IPOs found</p>
                       <p className="text-xs text-slate-400 mt-1">
                         No issues match your selected filters in the{' '}
@@ -555,6 +625,42 @@ export const IposPage: React.FC = () => {
                           )}
                         </td>
 
+                        {/* Contextual Current Price Column (LISTED tab; updated via batch API) */}
+                        {statusFilter === 'LISTED' && (
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {cmpLoadingIds[ipo.id] ? (
+                              <span className="inline-flex items-center gap-1.5 text-slate-400 text-[11px]">
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Fetching...</span>
+                              </span>
+                            ) : ipo.currentPrice !== null && ipo.currentPrice !== undefined ? (
+                              <div>
+                                <div className="font-semibold text-slate-900">
+                                  ₹{Number(ipo.currentPrice).toLocaleString('en-IN', {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  })}
+                                </div>
+                                {ipo.currentPercentage !== null &&
+                                  ipo.currentPercentage !== undefined && (
+                                    <div
+                                      className={`text-[11px] font-medium ${
+                                        Number(ipo.currentPercentage) >= 0
+                                          ? 'text-emerald-700'
+                                          : 'text-red-600'
+                                      }`}
+                                    >
+                                      {Number(ipo.currentPercentage) >= 0 ? '+' : ''}
+                                      {Number(ipo.currentPercentage).toFixed(2)}%
+                                    </div>
+                                  )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                        )}
+
                         {/* 7. Action Column (Three-dots button with contextual dropdown menu) */}
                         <td className="py-3.5 px-4 text-right relative">
                           <button
@@ -589,11 +695,8 @@ export const IposPage: React.FC = () => {
                                 </Link>
                               </div>
 
-                              {/* 2. Apply & Bulk Apply (For Open and Closed statuses) */}
-                              {(ipo.status?.code === 'OPEN' ||
-                                ipo.status?.code === 'CLOSED' ||
-                                statusFilter === 'OPEN' ||
-                                statusFilter === 'CLOSED') && (
+                              {/* 2. Apply (OPEN only; Apply & Bulk Apply removed from CLOSED/UPCOMING) */}
+                              {(ipo.status?.code === 'OPEN' || statusFilter === 'OPEN') && (
                                 <div className="py-0.5">
                                   <Link
                                     to={`/applications/new?ipo=${ipo.id}`}
@@ -603,31 +706,26 @@ export const IposPage: React.FC = () => {
                                     <FileText className="w-3.5 h-3.5 mr-2 text-[#0e4b3e]" />
                                     <span>Apply</span>
                                   </Link>
-                                  <Link
-                                    to={`/applications/bulk?ipo=${ipo.id}`}
-                                    onClick={() => setActiveMenuId(null)}
-                                    className="flex items-center px-3.5 py-2 text-xs font-semibold text-[#0e4b3e] hover:bg-emerald-50/60 transition-colors"
-                                  >
-                                    <Layers className="w-3.5 h-3.5 mr-2 text-[#0e4b3e]" />
-                                    <span>Bulk Apply</span>
-                                  </Link>
                                 </div>
                               )}
 
-                              {/* 3. Check Allotments (For Allotted and Listed statuses) */}
+                              {/* 3. Check Allotment Modal & Registrar URL (Allotted and Listed statuses only) */}
                               {(ipo.status?.code === 'ALLOTTED' ||
                                 ipo.status?.code === 'LISTED' ||
                                 statusFilter === 'ALLOTTED' ||
                                 statusFilter === 'LISTED') && (
                                 <div className="py-0.5">
-                                  <Link
-                                    to={`/applications/allotment?ipo=${ipo.id}`}
-                                    onClick={() => setActiveMenuId(null)}
-                                    className="flex items-center px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50/60 transition-colors"
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setAllotmentModalIpo(ipo);
+                                      setActiveMenuId(null);
+                                    }}
+                                    className="w-full flex items-center px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50/60 transition-colors text-left"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-emerald-600" />
-                                    <span>Check Allotments</span>
-                                  </Link>
+                                    <span>Check Allotment</span>
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -716,6 +814,12 @@ export const IposPage: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+
+      <CheckAllotmentModal
+        ipo={allotmentModalIpo}
+        isOpen={Boolean(allotmentModalIpo)}
+        onClose={() => setAllotmentModalIpo(null)}
+      />
     </div>
   );
 };

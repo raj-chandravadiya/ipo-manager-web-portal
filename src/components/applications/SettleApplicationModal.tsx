@@ -8,6 +8,7 @@ import {
   Receipt,
   CheckCircle2,
 } from 'lucide-react';
+import { ipoApi } from '@/services/api';
 import type { Application } from '@/types';
 import { formatINR, formatDate } from '@/utils/formatters';
 import { useData } from '@/context/DataContext';
@@ -51,6 +52,28 @@ export const SettleApplicationModal: React.FC<SettleApplicationModalProps> = ({
       setSellDateInput(application.saleDate || todayStr);
       setErrorMessage(null);
       setLoading(false);
+
+      if (
+        application.salePrice == null &&
+        application.ipo?.id &&
+        application.ipo.status?.code === 'LISTED'
+      ) {
+        let isActive = true;
+        ipoApi
+          .getIpoCurrentPrice(application.ipo.id)
+          .then((res) => {
+            if (!isActive || !res?.success || res.data?.currentPrice == null) return;
+            setSellPriceInput((prev) =>
+              prev === '' || prev === suggestedPrice ? String(res.data.currentPrice) : prev,
+            );
+          })
+          .catch(() => {
+            // ignore gracefully
+          });
+        return () => {
+          isActive = false;
+        };
+      }
     }
   }, [isOpen, application, todayStr]);
 

@@ -10,7 +10,7 @@ import {
   TrendingUp,
   TrendingDown,
   FileText,
-  Layers,
+  Loader2,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { ipoApi, type ApiError } from '@/services/api';
@@ -19,6 +19,7 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Toast } from '@/components/ui/Toast';
+import { CheckAllotmentModal } from '@/components/ipos/CheckAllotmentModal';
 import { formatCurrency } from '@/utils/formatters';
 import { getPreservedIpoUrl } from './IposPage';
 
@@ -26,7 +27,8 @@ export const IpoDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const { applications } = useData();
+  const { applications, refreshApplications } = useData();
+  const [isAllotmentModalOpen, setIsAllotmentModalOpen] = useState(false);
 
   // Helper to preserve filters and pagination when navigating back to IPO listing page
   const handleBackToIpos = () => {
@@ -42,6 +44,7 @@ export const IpoDetailPage: React.FC = () => {
   const ipoId = Number(id);
   const [ipo, setIpo] = useState<IPO | null>(null);
   const [loading, setLoading] = useState(true);
+  const [cmpLoading, setCmpLoading] = useState(false);
   const [subDimension, setSubDimension] = useState<'BY_SHARE' | 'BY_APPLICATION'>('BY_SHARE');
 
   // Upper-right Pop-up Toast for Backend Error Notifications
@@ -62,10 +65,14 @@ export const IpoDetailPage: React.FC = () => {
       return;
     }
 
+    let isActive = true;
     setLoading(true);
+    setCmpLoading(false);
+
     ipoApi
       .getIpoById(ipoId)
       .then((res) => {
+        if (!isActive) return;
         if (res && res.success && res.data) {
           const item = res.data;
           setIpo({
@@ -73,11 +80,46 @@ export const IpoDetailPage: React.FC = () => {
             subscriptions: item.subscriptions || item.subscriptionDetails || [],
             subscriptionDetails: item.subscriptionDetails || item.subscriptions || [],
           });
+
+          // Fetch fresh live CMP asynchronously on-demand without blocking page render
+          if (item.status?.code === 'LISTED') {
+            setCmpLoading(true);
+            ipoApi
+              .getIpoCurrentPrice(ipoId)
+              .then((cmpRes) => {
+                if (!isActive) return;
+                if (cmpRes && cmpRes.success && cmpRes.data) {
+                  setIpo((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          currentPrice: cmpRes.data.currentPrice,
+                          currentPercentage: cmpRes.data.currentPercentage,
+                          currentPriceFetchedAt: cmpRes.data.currentPriceFetchedAt,
+                          currentGainFromIssuePrice: cmpRes.data.currentGainFromIssuePrice,
+                          currentGainFromIssuePercentage: cmpRes.data.currentGainFromIssuePercentage,
+                          netReturnPerLot: cmpRes.data.netReturnPerLot,
+                          isProfit: cmpRes.data.isProfit,
+                        }
+                      : prev,
+                  );
+                }
+              })
+              .catch((cmpErr) => {
+                console.warn('Non-blocking CMP fetch notice:', cmpErr);
+              })
+              .finally(() => {
+                if (isActive) {
+                  setCmpLoading(false);
+                }
+              });
+          }
         } else {
           setIpo(null);
         }
       })
       .catch((err: any) => {
+        if (!isActive) return;
         console.error('Failed to load IPO details:', err);
         const apiError = err as ApiError;
         setToast({
@@ -91,8 +133,14 @@ export const IpoDetailPage: React.FC = () => {
         setIpo(null);
       })
       .finally(() => {
-        setLoading(false);
+        if (isActive) {
+          setLoading(false);
+        }
       });
+
+    return () => {
+      isActive = false;
+    };
   }, [ipoId]);
 
   const formatMilestoneDate = (dateStr?: string | null) => {
@@ -466,20 +514,30 @@ export const IpoDetailPage: React.FC = () => {
             {isListed ? (
               <>
                 {/* No 'NSE/BSE' in title (Requirement 8) */}
-                <div className="text-xs uppercase font-semibold text-slate-500 tracking-wider">
-                  CURRENT PRICE
+                <div className="text-xs uppercase font-semibold text-slate-500 tracking-wider flex items-center gap-1.5">
+                  <span>CURRENT PRICE</span>
+                  {cmpLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
                 </div>
                 <div className="text-2xl font-bold text-slate-900 tracking-tight">
-                  {currentPrice !== null
-                    ? `₹${currentPrice.toLocaleString('en-IN', {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}`
-                    : '—'}
+                  {cmpLoading ? (
+                    <span className="inline-flex items-center gap-2 text-base font-medium text-slate-500">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Fetching CMP...</span>
+                    </span>
+                  ) : currentPrice !== null ? (
+                    `₹${currentPrice.toLocaleString('en-IN', {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}`
+                  ) : (
+                    '—'
+                  )}
                 </div>
                 {/* Mention total return against issue price from BE (Requirement 9) */}
                 <div className="text-xs text-slate-500 font-medium">
-                  {currentGainFromIssuePercentage !== null ? (
+                  {cmpLoading ? (
+                    'Updating live market price'
+                  ) : currentGainFromIssuePercentage !== null ? (
                     <span
                       className={
                         currentGainFromIssuePercentage >= 0
@@ -788,29 +846,38 @@ export const IpoDetailPage: React.FC = () => {
 
                 <div className="pt-1">
                   <div className="flex items-baseline gap-2">
-                    <div className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                      {currentPrice !== null
-                        ? `₹${currentPrice.toLocaleString('en-IN', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}`
-                        : '—'}
-                    </div>
-                    {currentGainFromIssuePercentage !== null && (
-                      <div
-                        className={`text-xs font-bold ${
-                          currentGainFromIssuePercentage >= 0 ? 'text-emerald-700' : 'text-red-600'
-                        }`}
-                      >
-                        {currentGainFromIssuePercentage >= 0
-                          ? `+${currentGainFromIssuePercentage.toFixed(2)}%`
-                          : `${currentGainFromIssuePercentage.toFixed(2)}%`}
+                    {cmpLoading ? (
+                      <div className="inline-flex items-center gap-2 text-lg font-semibold text-slate-500 py-1">
+                        <Loader2 className="w-5 h-5 animate-spin text-slate-500" />
+                        <span>Fetching live price...</span>
                       </div>
+                    ) : (
+                      <>
+                        <div className="text-3xl font-extrabold text-slate-900 tracking-tight">
+                          {currentPrice !== null
+                            ? `₹${currentPrice.toLocaleString('en-IN', {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}`
+                            : '—'}
+                        </div>
+                        {currentGainFromIssuePercentage !== null && (
+                          <div
+                            className={`text-xs font-bold ${
+                              currentGainFromIssuePercentage >= 0 ? 'text-emerald-700' : 'text-red-600'
+                            }`}
+                          >
+                            {currentGainFromIssuePercentage >= 0
+                              ? `+${currentGainFromIssuePercentage.toFixed(2)}%`
+                              : `${currentGainFromIssuePercentage.toFixed(2)}%`}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                   {/* Against issue price (Requirement 10) */}
                   <div className="text-xs text-slate-500 mt-0.5">
-                    Against issue price
+                    {cmpLoading ? 'Updating live market price' : 'Against issue price'}
                   </div>
                 </div>
 
@@ -882,12 +949,12 @@ export const IpoDetailPage: React.FC = () => {
                   <p className="text-xs text-slate-600 leading-relaxed">
                     Check the registrar allotment status, then update or record it against your application.
                   </p>
-                  {/* Single action button: Check Allotment (No 'Bidding closed' button - Requirement 7 & 11) */}
+                  {/* Single action button: Check Allotment (opens Check Allotment modal) */}
                   <div className="pt-1">
                     <Button
                       variant="primary"
                       className="w-full"
-                      onClick={() => navigate(`/applications/allotment?ipo=${ipo.id}`)}
+                      onClick={() => setIsAllotmentModalOpen(true)}
                     >
                       <CheckCircle2 className="w-4 h-4 mr-1.5" />
                       Check allotment
@@ -902,7 +969,7 @@ export const IpoDetailPage: React.FC = () => {
                     </Badge>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Submit bids individually or across multiple Demat accounts before the window closes.
+                    Submit your IPO application before the bidding window closes.
                   </p>
                   <div className="space-y-2 pt-1">
                     <Button
@@ -912,14 +979,6 @@ export const IpoDetailPage: React.FC = () => {
                     >
                       <FileText className="w-4 h-4 mr-1.5" />
                       Apply for IPO
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      className="w-full"
-                      onClick={() => navigate(`/applications/bulk?ipo=${ipo.id}`)}
-                    >
-                      <Layers className="w-4 h-4 mr-1.5" />
-                      Create bulk applications
                     </Button>
                   </div>
                 </>
@@ -938,8 +997,9 @@ export const IpoDetailPage: React.FC = () => {
                     <Button
                       variant="primary"
                       className="w-full mt-2"
-                      onClick={() => navigate(`/applications/allotment?ipo=${ipo.id}`)}
+                      onClick={() => setIsAllotmentModalOpen(true)}
                     >
+                      <CheckCircle2 className="w-4 h-4 mr-1.5" />
                       Check allotment
                     </Button>
                   )}
@@ -1008,63 +1068,65 @@ export const IpoDetailPage: React.FC = () => {
             </CardContent>
           </Card>
 
-          {/* Your Applications Card */}
-          <Card>
-            <CardContent className="p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900">Your applications</h3>
-                <span className="text-xs text-slate-500">
-                  {linkedApps.length} linked
-                </span>
-              </div>
-
-              {linkedApps.length > 0 ? (
-                <div className="space-y-3">
-                  {linkedApps.map((app) => (
-                    <div
-                      key={app.id}
-                      className="flex items-center justify-between text-xs py-2 border-b border-slate-100 last:border-0"
-                    >
-                      <div>
-                        <div className="font-semibold text-slate-800">
-                          {app.dematAccount?.holderName || 'Demat Account'}
-                        </div>
-                        <div className="mt-1">
-                          <Badge
-                            variant={
-                              app.status?.code === 'ALLOTTED'
-                                ? 'green'
-                                : app.status?.code === 'PARTIALLY_ALLOTTED'
-                                ? 'amber'
-                                : 'slate'
-                            }
-                            size="sm"
-                          >
-                            {app.status?.displayName || 'Submitted'}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className="text-right font-medium text-slate-900">
-                        {app.status?.code === 'PARTIALLY_ALLOTTED'
-                          ? `${app.sharesAllotted} / ${app.sharesApplied}`
-                          : `${app.sharesAllotted || app.sharesApplied || 0} shares`}
-                      </div>
-                    </div>
-                  ))}
+          {/* Your Applications Card (Hidden for UPCOMING IPOs) */}
+          {!isUpcoming && (
+            <Card>
+              <CardContent className="p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-slate-900">Your applications</h3>
+                  <span className="text-xs text-slate-500">
+                    {linkedApps.length} linked
+                  </span>
                 </div>
-              ) : (
-                <p className="text-xs text-slate-500">No applications created yet for this IPO.</p>
-              )}
 
-              <Button
-                variant="secondary"
-                className="w-full text-xs"
-                onClick={() => navigate(`/applications?ipo=${ipo.id}`)}
-              >
-                View all applications
-              </Button>
-            </CardContent>
-          </Card>
+                {linkedApps.length > 0 ? (
+                  <div className="space-y-3">
+                    {linkedApps.map((app) => (
+                      <div
+                        key={app.id}
+                        className="flex items-center justify-between text-xs py-2 border-b border-slate-100 last:border-0"
+                      >
+                        <div>
+                          <div className="font-semibold text-slate-800">
+                            {app.dematAccount?.holderName || 'Demat Account'}
+                          </div>
+                          <div className="mt-1">
+                            <Badge
+                              variant={
+                                app.status?.code === 'ALLOTTED'
+                                  ? 'green'
+                                  : app.status?.code === 'PARTIALLY_ALLOTTED'
+                                  ? 'amber'
+                                  : 'slate'
+                              }
+                              size="sm"
+                            >
+                              {app.status?.displayName || 'Submitted'}
+                            </Badge>
+                          </div>
+                        </div>
+                        <div className="text-right font-medium text-slate-900">
+                          {app.status?.code === 'PARTIALLY_ALLOTTED'
+                            ? `${app.sharesAllotted} / ${app.sharesApplied}`
+                            : `${app.sharesAllotted || app.sharesApplied || 0} shares`}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">No applications created yet for this IPO.</p>
+                )}
+
+                <Button
+                  variant="secondary"
+                  className="w-full text-xs"
+                  onClick={() => navigate(`/applications?ipo=${ipo.id}`)}
+                >
+                  View all applications
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
@@ -1079,6 +1141,15 @@ export const IpoDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <CheckAllotmentModal
+        ipo={ipo}
+        isOpen={isAllotmentModalOpen}
+        onClose={() => setIsAllotmentModalOpen(false)}
+        onChecked={() => {
+          void refreshApplications();
+        }}
+      />
     </div>
   );
 };

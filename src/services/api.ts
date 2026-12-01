@@ -222,6 +222,17 @@ export interface IpoListResponseData {
   totalPages: number;
 }
 
+export interface IpoCurrentPriceData {
+  id: number;
+  currentPrice: number | null;
+  currentPercentage: number | null;
+  currentPriceFetchedAt: string | null;
+  currentGainFromIssuePrice: number | null;
+  currentGainFromIssuePercentage: number | null;
+  netReturnPerLot: number | null;
+  isProfit: boolean;
+}
+
 export const ipoApi = {
   /**
    * Fetch paginated list of IPOs with filters and summary stats
@@ -244,6 +255,30 @@ export const ipoApi = {
    */
   getIpoById: (id: number): Promise<ApiResponse<IPO>> => {
     return api.get(`/ipos/${id}`) as unknown as Promise<ApiResponse<IPO>>;
+  },
+
+  /**
+   * Fetch/refresh on-demand current market price for a single IPO
+   * GET /api/v1/ipos/:id/current-price
+   */
+  getIpoCurrentPrice: (id: number): Promise<ApiResponse<IpoCurrentPriceData>> => {
+    return api.get(`/ipos/${id}/current-price`, {
+      timeout: 35000,
+    }) as unknown as Promise<ApiResponse<IpoCurrentPriceData>>;
+  },
+
+  /**
+   * Fetch/refresh on-demand current market prices for requested paginated IPO IDs
+   * POST /api/v1/ipos/current-prices
+   */
+  getBatchIpoCurrentPrices: (
+    ipoIds: number[],
+  ): Promise<ApiResponse<{ items: IpoCurrentPriceData[] }>> => {
+    return api.post(
+      '/ipos/current-prices',
+      { ipoIds },
+      { timeout: 45000 },
+    ) as unknown as Promise<ApiResponse<{ items: IpoCurrentPriceData[] }>>;
   },
 };
 
@@ -542,6 +577,38 @@ export const applicationApi = {
   },
   closeApplication: (id: number): Promise<ApiResponse<Application>> => {
     return api.post(`/applications/${id}/close`) as unknown as Promise<ApiResponse<Application>>;
+  },
+};
+
+export interface AllotmentCheckResult {
+  ipoId: number;
+  ipoName: string;
+  pan: string;
+  registrar: string | null;
+  isAllotmentDeclared: boolean;
+  status: 'ALLOTTED' | 'NOT_ALLOTTED' | 'NOT_DECLARED' | 'NOT_FOUND' | 'ERROR';
+  sharesApplied: number;
+  sharesAllotted: number;
+  applicantName?: string | null;
+  applicationNumber?: string | null;
+  dpidClientId?: string | null;
+  source: string;
+  checkedAt: string;
+  message: string;
+}
+
+export const allotmentApi = {
+  checkApplicationAllotment: (applicationId: number): Promise<ApiResponse<AllotmentCheckResult>> => {
+    return api.post(`/allotment/applications/${applicationId}/check`, undefined, {
+      timeout: 35000,
+    }) as unknown as Promise<ApiResponse<AllotmentCheckResult>>;
+  },
+  checkPanAllotment: (ipoId: number, pan: string): Promise<ApiResponse<AllotmentCheckResult>> => {
+    return api.post(
+      '/allotment/check',
+      { ipoId, pan },
+      { timeout: 35000 },
+    ) as unknown as Promise<ApiResponse<AllotmentCheckResult>>;
   },
 };
 

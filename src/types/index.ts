@@ -43,6 +43,7 @@ export interface IPO {
   listingPercentage: number | null;
   currentPrice: number | null;
   currentPercentage: number | null;
+  currentPriceFetchedAt?: string | null;
   openDate: string;
   closeDate: string;
   allotmentDate: string | null;
@@ -153,6 +154,7 @@ export interface Application {
   roiPercentage?: number;
   identifierType?: string;
   identifierValue?: string;
+  panNumber?: string | null;
   applicationType: { code: ApplicationTypeCode; displayName: string };
   category: { code: ApplicationCategoryCode; displayName: string };
   status: { code: ApplicationStatusCode; displayName: string };

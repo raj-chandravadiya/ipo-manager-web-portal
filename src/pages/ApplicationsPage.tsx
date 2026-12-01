@@ -8,9 +8,10 @@ import {
   X,
   TrendingUp,
   Archive,
+  Loader2,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
-import { applicationApi, type ApplicationQueryParams } from '@/services/api';
+import { applicationApi, ipoApi, type ApplicationQueryParams } from '@/services/api';
 import type { Application } from '@/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -59,6 +60,63 @@ export const ApplicationsPage: React.FC = () => {
   });
 
   // Fetch applications from API for the selected status
+  const [cmpLoadingIds, setCmpLoadingIds] = useState<Record<number, boolean>>({});
+
+  const refreshStaleCmpForApps = useCallback(async (apps: Application[]) => {
+    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const staleIpoIds: number[] = [];
+    const seen = new Set<number>();
+
+    for (const app of apps) {
+      const ipo = app.ipo;
+      if (!ipo?.id || ipo.status?.code !== 'LISTED' || seen.has(ipo.id)) continue;
+      seen.add(ipo.id);
+      const fetchedMs = ipo.currentPriceFetchedAt ? Date.parse(ipo.currentPriceFetchedAt) : NaN;
+      if (Number.isNaN(fetchedMs) || nowMs - fetchedMs > TWO_HOURS_MS) {
+        staleIpoIds.push(ipo.id);
+      }
+    }
+
+    if (staleIpoIds.length === 0) return;
+
+    setCmpLoadingIds((prev) => {
+      const next = { ...prev };
+      for (const id of staleIpoIds) next[id] = true;
+      return next;
+    });
+
+    try {
+      const cmpRes = await ipoApi.getBatchIpoCurrentPrices(staleIpoIds);
+      if (cmpRes?.success && cmpRes.data?.items) {
+        const byId = new Map(cmpRes.data.items.map((item) => [item.id, item]));
+        setApplications((prev) =>
+          prev.map((appItem) => {
+            const updated = appItem.ipo?.id ? byId.get(appItem.ipo.id) : undefined;
+            if (!updated || !appItem.ipo) return appItem;
+            return {
+              ...appItem,
+              ipo: {
+                ...appItem.ipo,
+                currentPrice: updated.currentPrice,
+                currentPercentage: updated.currentPercentage,
+                currentPriceFetchedAt: updated.currentPriceFetchedAt,
+              },
+            };
+          }),
+        );
+      }
+    } catch {
+      // ignore transient error cleanly and keep cached values
+    } finally {
+      setCmpLoadingIds((prev) => {
+        const next = { ...prev };
+        for (const id of staleIpoIds) delete next[id];
+        return next;
+      });
+    }
+  }, []);
+
   const fetchApplicationsByStatus = useCallback(async (status: string, ipoId?: string) => {
     setLoading(true);
     try {
@@ -73,6 +131,9 @@ export const ApplicationsPage: React.FC = () => {
       if (res && res.success && res.data?.applications) {
         setApplications(res.data.applications);
         setTotalCount(res.data.total ?? res.data.applications.length);
+        if (status === 'LISTED' || status === 'SETTLED' || status === 'CLOSED') {
+          void refreshStaleCmpForApps(res.data.applications);
+        }
       } else {
         setApplications([]);
         setTotalCount(0);
@@ -84,7 +145,7 @@ export const ApplicationsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshStaleCmpForApps]);
 
   // Trigger API call on mount and whenever statusFilter or ipoFilter changes
   useEffect(() => {
@@ -422,7 +483,12 @@ export const ApplicationsPage: React.FC = () => {
                         {/* Contextual Column: Current Price */}
                         {showCurrentPrice && (
                           <td className="py-3.5 px-4 whitespace-nowrap">
-                            {app.ipo?.currentPrice != null ? (
+                            {app.ipo?.id && cmpLoadingIds[app.ipo.id] ? (
+                              <span className="inline-flex items-center gap-1.5 text-slate-400 text-[11px]">
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Fetching...</span>
+                              </span>
+                            ) : app.ipo?.currentPrice != null ? (
                               <div>
                                 <div className="font-semibold text-slate-900">
                                   {formatINR(app.ipo.currentPrice)}
