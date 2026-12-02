@@ -128,6 +128,19 @@ export type ApplicationStatusCode =
 export type RefundStatusCode = 'NOT_APPLICABLE' | 'PENDING' | 'RECEIVED';
 export type SettlementStatusCode = 'NOT_REQUIRED' | 'PENDING' | 'SETTLED';
 
+export interface ApplicationAllotmentCheck {
+  id: number;
+  applicationId: number;
+  panNumber: string;
+  applicantName: string | null;
+  applicationNumber: string | null;
+  sharesApplied: number;
+  sharesAllotted: number;
+  status: 'ALLOTTED' | 'NOT_ALLOTTED' | 'NOT_AVAILABLE' | 'NOT_FOUND' | 'NOT_DECLARED';
+  source: string;
+  checkedAt: string | null;
+}
+
 export interface Application {
   id: number;
   referenceNumber: string;
@@ -155,6 +168,7 @@ export interface Application {
   identifierType?: string;
   identifierValue?: string;
   panNumber?: string | null;
+  allotmentCheck?: ApplicationAllotmentCheck | null;
   applicationType: { code: ApplicationTypeCode; displayName: string };
   category: { code: ApplicationCategoryCode; displayName: string };
   status: { code: ApplicationStatusCode; displayName: string };

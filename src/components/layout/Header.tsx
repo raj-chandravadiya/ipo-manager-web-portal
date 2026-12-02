@@ -65,11 +65,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobile }) => {
         </span>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 text-xs text-slate-400 font-normal">
-        <span className="hidden sm:inline">Illustrative data</span>
-        <span className="hidden sm:inline">·</span>
-        <span>06 Oct 2026 · 10:35 IST</span>
-        <span>·</span>
+      <div className="flex items-center gap-2 sm:gap-3">
         <Link
           to="/profile"
           onClick={() => {
@@ -77,10 +73,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobile }) => {
               console.warn('Profile sync on click failed:', err);
             });
           }}
-          className="font-semibold text-slate-600 hover:text-forest-900 transition-colors"
+          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 transition-colors group"
           title="Go to My Profile"
         >
-          {userInitials}
+          <div className="w-8 h-8 rounded-full bg-forest-100 border border-forest-300 text-forest-900 font-bold flex items-center justify-center text-xs">
+            {userInitials}
+          </div>
+          <span className="hidden sm:inline text-sm font-semibold text-slate-800 group-hover:text-forest-900 max-w-[160px] truncate">
+            {user?.name || 'User'}
+          </span>
         </Link>
       </div>
     </header>

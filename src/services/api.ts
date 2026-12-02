@@ -581,12 +581,14 @@ export const applicationApi = {
 };
 
 export interface AllotmentCheckResult {
+  applicationId?: number | null;
   ipoId: number;
   ipoName: string;
   pan: string;
   registrar: string | null;
+  registrarUrl?: string | null;
   isAllotmentDeclared: boolean;
-  status: 'ALLOTTED' | 'NOT_ALLOTTED' | 'NOT_DECLARED' | 'NOT_FOUND' | 'ERROR';
+  status: 'ALLOTTED' | 'NOT_ALLOTTED' | 'NOT_AVAILABLE' | 'NOT_DECLARED' | 'NOT_FOUND' | 'ERROR';
   sharesApplied: number;
   sharesAllotted: number;
   applicantName?: string | null;
@@ -598,17 +600,150 @@ export interface AllotmentCheckResult {
 }
 
 export const allotmentApi = {
-  checkApplicationAllotment: (applicationId: number): Promise<ApiResponse<AllotmentCheckResult>> => {
-    return api.post(`/allotment/applications/${applicationId}/check`, undefined, {
-      timeout: 35000,
-    }) as unknown as Promise<ApiResponse<AllotmentCheckResult>>;
-  },
-  checkPanAllotment: (ipoId: number, pan: string): Promise<ApiResponse<AllotmentCheckResult>> => {
+  checkApplicationAllotment: (
+    applicationNumber: string | number,
+    force = false,
+  ): Promise<ApiResponse<AllotmentCheckResult>> => {
     return api.post(
-      '/allotment/check',
-      { ipoId, pan },
+      '/allotment/check-application',
+      { applicationNumber, force },
       { timeout: 35000 },
     ) as unknown as Promise<ApiResponse<AllotmentCheckResult>>;
+  },
+  checkPanAllotment: (
+    ipoId: number,
+    pan: string,
+    force = false,
+  ): Promise<ApiResponse<AllotmentCheckResult>> => {
+    return api.post(
+      '/allotment/check',
+      { ipoId, pan, force },
+      { timeout: 35000 },
+    ) as unknown as Promise<ApiResponse<AllotmentCheckResult>>;
+  },
+};
+
+export interface DashboardSparklinePoint {
+  label: string;
+  profit: number;
+  cumulativeProfit: number;
+}
+
+export interface DashboardNetProfitData {
+  netRealizedProfit: number;
+  roiPercentage: number;
+  realizedAllottedCapital: number;
+  totalAllottedCapital: number;
+  realizedCount: number;
+  startLabel: string | null;
+  endLabel: string | null;
+  sparkline: DashboardSparklinePoint[];
+}
+
+export interface DashboardCapitalAllocationData {
+  totalApplications: number;
+  appliedCapital: number;
+  actualFunded: number;
+  fundedPercentage: number;
+  allottedCapital: number;
+  totalRefunds: number;
+  refundReceived: number;
+  refundPending: number;
+}
+
+export interface DashboardReturnWaterfallData {
+  grossRevenue: number;
+  grossProfit: number;
+  commissions: number;
+  netProfit: number;
+  soldCount: number;
+}
+
+export interface DashboardApplicationStatusData {
+  totalApplications: number;
+  pending: number;
+  allotted: number;
+  partiallyAllotted: number;
+  notAllotted: number;
+}
+
+export interface DashboardIpoBreakdownItem {
+  ipoId: number;
+  companyName: string;
+  symbol: string | null;
+  minPrice: number;
+  maxPrice: number;
+  totalApplications: number;
+  sharesApplied: number;
+  appliedAmount: number;
+  sharesAllotted: number;
+  allottedAmount: number;
+  refundAmount: number;
+  grossRevenue: number;
+  grossProfit: number;
+  commissionEarned: number;
+  netProfit: number;
+  roiPercentage: number;
+}
+
+export interface DashboardDematBreakdownItem {
+  dematAccountId: number;
+  holderName: string;
+  holderType: string;
+  panNumber: string | null;
+  totalApplications: number;
+  sharesApplied: number;
+  appliedAmount: number;
+  sharesAllotted: number;
+  allottedAmount: number;
+  refundAmount: number;
+  grossRevenue: number;
+  grossProfit: number;
+  commissionEarned: number;
+  netProfit: number;
+  roiPercentage: number;
+}
+
+export interface DashboardRecentApplicationItem {
+  id: number;
+  referenceNumber: string;
+  ipoId: number;
+  ipoName: string;
+  holderName: string;
+  appliedAmount: number;
+  sharesApplied: number;
+  sharesAllotted: number;
+  refundAmount: number;
+  statusCode: string;
+  statusDisplayName: string;
+  displayStatus: 'Allotted' | 'Partially allotted' | 'Not allotted' | 'Pending' | 'Settled' | 'Closed';
+  nextStep: string;
+  nextStepAction: 'VIEW_IPO' | 'CHECK_ALLOTMENT' | 'RECORD_SALE' | 'SETTLE' | 'NONE';
+}
+
+export const dashboardApi = {
+  getNetProfit: (): Promise<ApiResponse<DashboardNetProfitData>> => {
+    return api.get('/dashboard/net-profit') as unknown as Promise<ApiResponse<DashboardNetProfitData>>;
+  },
+  getCapitalAllocation: (): Promise<ApiResponse<DashboardCapitalAllocationData>> => {
+    return api.get('/dashboard/capital-allocation') as unknown as Promise<ApiResponse<DashboardCapitalAllocationData>>;
+  },
+  getReturnWaterfall: (): Promise<ApiResponse<DashboardReturnWaterfallData>> => {
+    return api.get('/dashboard/return-waterfall') as unknown as Promise<ApiResponse<DashboardReturnWaterfallData>>;
+  },
+  getApplicationStatus: (): Promise<ApiResponse<DashboardApplicationStatusData>> => {
+    return api.get('/dashboard/application-status') as unknown as Promise<ApiResponse<DashboardApplicationStatusData>>;
+  },
+  getBreakdownByIpo: (): Promise<ApiResponse<DashboardIpoBreakdownItem[]>> => {
+    return api.get('/dashboard/by-ipo') as unknown as Promise<ApiResponse<DashboardIpoBreakdownItem[]>>;
+  },
+  getBreakdownByDemat: (): Promise<ApiResponse<DashboardDematBreakdownItem[]>> => {
+    return api.get('/dashboard/by-demat') as unknown as Promise<ApiResponse<DashboardDematBreakdownItem[]>>;
+  },
+  getRecentApplications: (limit = 5): Promise<ApiResponse<DashboardRecentApplicationItem[]>> => {
+    return api.get('/dashboard/recent-applications', {
+      params: { limit },
+    }) as unknown as Promise<ApiResponse<DashboardRecentApplicationItem[]>>;
   },
 };
 

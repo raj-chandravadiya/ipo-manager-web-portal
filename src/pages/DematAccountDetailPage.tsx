@@ -397,7 +397,9 @@ export const DematAccountDetailPage: React.FC = () => {
                                   ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/60'
                                   : app.allotmentStatusCode === 'PARTIALLY_ALLOTTED'
                                   ? 'bg-amber-50 text-amber-800 border border-amber-200/60'
-                                  : app.allotmentStatusCode === 'NOT_ALLOTTED'
+                                  : app.allotmentStatusCode === 'NOT_ALLOTTED' ||
+                                    app.allotmentStatusCode === 'NOT_FOUND' ||
+                                    app.allotmentStatusCode === 'NOT_AVAILABLE'
                                   ? 'bg-slate-100 text-slate-600 border border-slate-200'
                                   : 'bg-blue-50 text-blue-700 border border-blue-200/60'
                               }`}

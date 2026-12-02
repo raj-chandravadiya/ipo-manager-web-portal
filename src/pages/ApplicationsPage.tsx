@@ -9,9 +9,18 @@ import {
   TrendingUp,
   Archive,
   Loader2,
+  RefreshCw,
+  Clock,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
-import { applicationApi, ipoApi, type ApplicationQueryParams } from '@/services/api';
+import {
+  applicationApi,
+  ipoApi,
+  allotmentApi,
+  type ApplicationQueryParams,
+  type AllotmentCheckResult,
+  type ApiError,
+} from '@/services/api';
 import type { Application } from '@/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -61,6 +70,77 @@ export const ApplicationsPage: React.FC = () => {
 
   // Fetch applications from API for the selected status
   const [cmpLoadingIds, setCmpLoadingIds] = useState<Record<number, boolean>>({});
+  const [checkingAllotmentIds, setCheckingAllotmentIds] = useState<Record<number, boolean>>({});
+  const [allotmentResults, setAllotmentResults] = useState<Record<number, AllotmentCheckResult>>({});
+  const [allotmentErrors, setAllotmentErrors] = useState<Record<number, string>>({});
+  const [isBulkCheckingAllotment, setIsBulkCheckingAllotment] = useState(false);
+
+  const checkSingleApplicationAllotment = useCallback(
+    async (app: Application, force = false): Promise<AllotmentCheckResult | null> => {
+      setCheckingAllotmentIds((prev) => ({ ...prev, [app.id]: true }));
+      setAllotmentErrors((prev) => {
+        const next = { ...prev };
+        delete next[app.id];
+        return next;
+      });
+
+      try {
+        const res = await allotmentApi.checkApplicationAllotment(app.id, force);
+        if (res?.success && res.data) {
+          const result = res.data;
+          setAllotmentResults((prev) => ({ ...prev, [app.id]: result }));
+          if (result.status === 'ALLOTTED' || result.status === 'NOT_ALLOTTED') {
+            setApplications((prev) =>
+              prev.map((row) => {
+                if (row.id !== app.id) return row;
+                const price = Number(row.ipo?.maxPrice || 0);
+                const allottedAmount =
+                  price > 0
+                    ? Number((result.sharesAllotted * price).toFixed(2))
+                    : row.allottedAmount;
+                const refundAmount = Math.max(
+                  0,
+                  Number(((row.appliedAmount || 0) - allottedAmount).toFixed(2)),
+                );
+                return {
+                  ...row,
+                  sharesAllotted: result.sharesAllotted,
+                  allottedAmount,
+                  refundAmount,
+                };
+              }),
+            );
+          }
+          return result;
+        }
+        return null;
+      } catch (err: any) {
+        const apiError = err as ApiError;
+        setAllotmentErrors((prev) => ({
+          ...prev,
+          [app.id]: apiError?.message || 'Unable to verify allotment right now.',
+        }));
+        return null;
+      } finally {
+        setCheckingAllotmentIds((prev) => {
+          const next = { ...prev };
+          delete next[app.id];
+          return next;
+        });
+      }
+    },
+    [],
+  );
+
+  const handleCheckSingleAllotment = useCallback(
+    async (app: Application, force = false) => {
+      const result = await checkSingleApplicationAllotment(app, force);
+      if (result && (result.status === 'ALLOTTED' || result.status === 'NOT_ALLOTTED')) {
+        void refreshApplications();
+      }
+    },
+    [checkSingleApplicationAllotment, refreshApplications],
+  );
 
   const refreshStaleCmpForApps = useCallback(async (apps: Application[]) => {
     const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
@@ -119,6 +199,9 @@ export const ApplicationsPage: React.FC = () => {
 
   const fetchApplicationsByStatus = useCallback(async (status: string, ipoId?: string) => {
     setLoading(true);
+    setAllotmentResults({});
+    setAllotmentErrors({});
+    setCheckingAllotmentIds({});
     try {
       const params: ApplicationQueryParams = {
         status,
@@ -195,6 +278,36 @@ export const ApplicationsPage: React.FC = () => {
     statusFilter === 'LISTED' ||
     statusFilter === 'SETTLED' ||
     statusFilter === 'CLOSED';
+
+  const canCheckAllotmentColumn =
+    statusFilter === 'ALLOTMENT' || statusFilter === 'LISTED';
+
+  const recheckableAllotmentApps = canCheckAllotmentColumn ? [...filteredApps] : [];
+
+  const handleCheckAllAllotments = async () => {
+    if (isBulkCheckingAllotment) return;
+    const targets = [...recheckableAllotmentApps];
+    if (targets.length === 0) return;
+
+    setIsBulkCheckingAllotment(true);
+    let checkedCount = 0;
+
+    try {
+      for (const app of targets) {
+        await checkSingleApplicationAllotment(app, true);
+        checkedCount++;
+      }
+      void refreshApplications();
+      setToast({
+        isOpen: true,
+        variant: 'success',
+        title: 'Allotment check completed',
+        message: `Checked ${checkedCount} application${checkedCount === 1 ? '' : 's'} one by one.`,
+      });
+    } finally {
+      setIsBulkCheckingAllotment(false);
+    }
+  };
 
   const showListingPrice =
     statusFilter === 'LISTED' ||
@@ -325,7 +438,31 @@ export const ApplicationsPage: React.FC = () => {
                   <th className="py-3 px-4">Commission</th>
 
                   {showAllottedShares && (
-                    <th className="py-3 px-4">Alloted Shares</th>
+                    <th className="py-3 px-4">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span>Alloted Shares</span>
+                        {canCheckAllotmentColumn && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCheckAllAllotments()}
+                            disabled={
+                              loading ||
+                              isBulkCheckingAllotment ||
+                              recheckableAllotmentApps.length === 0
+                            }
+                            title="Force recheck allotment for all applications one by one"
+                            aria-label="Force recheck allotment for all applications"
+                            className="p-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 ${
+                                isBulkCheckingAllotment ? 'animate-spin text-[#0e4b3e]' : ''
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+                    </th>
                   )}
                   {showListingPrice && (
                     <th className="py-3 px-4">Listing Price</th>
@@ -434,25 +571,187 @@ export const ApplicationsPage: React.FC = () => {
                           {app.commissionRate ? `${app.commissionRate}%` : '0%'}
                         </td>
 
-                        {/* Contextual Column: Alloted Shares */}
+                        {/* Contextual Column: Alloted Shares / Check Allotment (3 states: Check Allotment button, 0 shares, x shares) */}
                         {showAllottedShares && (
                           <td className="py-3.5 px-4 whitespace-nowrap">
-                            {app.sharesAllotted > 0 ? (
-                              <div>
-                                <div className="font-semibold text-emerald-800">
-                                  {app.sharesAllotted} shares
-                                </div>
-                                {app.allottedAmount > 0 && (
-                                  <div className="text-[11px] text-emerald-700 font-medium">
-                                    {formatINR(app.allottedAmount)}
+                            {(() => {
+                              const isChecking = Boolean(checkingAllotmentIds[app.id]);
+                              const result = allotmentResults[app.id];
+                              const savedCheck = app.allotmentCheck ?? null;
+                              const hasAllotmentRecord = Boolean(result || savedCheck);
+                              const effectiveStatus = result?.status ?? savedCheck?.status ?? null;
+                              const rowError = allotmentErrors[app.id];
+                              const allottedCount =
+                                effectiveStatus === 'ALLOTTED'
+                                  ? (result?.sharesAllotted ??
+                                    savedCheck?.sharesAllotted ??
+                                    app.sharesAllotted ??
+                                    0)
+                                  : !canCheckAllotmentColumn
+                                    ? (app.sharesAllotted || 0)
+                                    : 0;
+
+                              const canRecheckRow = canCheckAllotmentColumn;
+
+                              if (rowError) {
+                                return (
+                                  <div className="space-y-1">
+                                    <div className="text-[11px] text-rose-600 font-medium whitespace-normal max-w-[180px]">
+                                      {rowError}
+                                    </div>
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() => void handleCheckSingleAllotment(app, true)}
+                                      disabled={isChecking || isBulkCheckingAllotment}
+                                      isLoading={isChecking}
+                                    >
+                                      Retry
+                                    </Button>
                                   </div>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="font-medium text-slate-500">
-                                0 shares
-                              </span>
-                            )}
+                                );
+                              }
+
+                              if (canCheckAllotmentColumn && !hasAllotmentRecord) {
+                                return (
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => void handleCheckSingleAllotment(app)}
+                                    disabled={isChecking || isBulkCheckingAllotment}
+                                    isLoading={isChecking}
+                                  >
+                                    {isChecking ? 'Checking...' : 'Check Allotment'}
+                                  </Button>
+                                );
+                              }
+
+                              if (effectiveStatus === 'ALLOTTED' || allottedCount > 0) {
+                                return (
+                                  <div className="flex items-center gap-2">
+                                    <div>
+                                      <div className="font-semibold text-emerald-800">
+                                        {allottedCount} shares
+                                      </div>
+                                      {app.allottedAmount > 0 && (
+                                        <div className="text-[11px] text-emerald-700 font-medium">
+                                          {formatINR(app.allottedAmount)}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {canRecheckRow && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCheckSingleAllotment(app, true)}
+                                        disabled={isChecking || isBulkCheckingAllotment}
+                                        title="Force recheck allotment"
+                                        aria-label="Force recheck allotment"
+                                        className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                                      >
+                                        <RefreshCw
+                                          className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                        />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              }
+
+                              if (effectiveStatus === 'NOT_DECLARED') {
+                                return (
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                      <Clock className="w-3 h-3" />
+                                      Not Declared
+                                    </span>
+                                    {canRecheckRow && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCheckSingleAllotment(app, true)}
+                                        disabled={isChecking || isBulkCheckingAllotment}
+                                        title="Force recheck allotment"
+                                        aria-label="Force recheck allotment"
+                                        className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                                      >
+                                        <RefreshCw
+                                          className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                        />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              }
+
+                              if (effectiveStatus === 'NOT_AVAILABLE') {
+                                return (
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                      Not Available
+                                    </span>
+                                    {canRecheckRow && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCheckSingleAllotment(app, true)}
+                                        disabled={isChecking || isBulkCheckingAllotment}
+                                        title="Force recheck allotment"
+                                        aria-label="Force recheck allotment"
+                                        className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                                      >
+                                        <RefreshCw
+                                          className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                        />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              }
+
+                              if (effectiveStatus === 'NOT_FOUND') {
+                                return (
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                      Not Found
+                                    </span>
+                                    {canRecheckRow && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCheckSingleAllotment(app, true)}
+                                        disabled={isChecking || isBulkCheckingAllotment}
+                                        title="Force recheck allotment"
+                                        aria-label="Force recheck allotment"
+                                        className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                                      >
+                                        <RefreshCw
+                                          className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                        />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <div className="flex items-center gap-2">
+                                  <span className="font-medium text-slate-500">
+                                    0 shares
+                                  </span>
+                                  {canRecheckRow && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleCheckSingleAllotment(app, true)}
+                                      disabled={isChecking || isBulkCheckingAllotment}
+                                      title="Force recheck allotment"
+                                      aria-label="Force recheck allotment"
+                                      className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                                    >
+                                      <RefreshCw
+                                        className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                      />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                         )}
 

@@ -447,7 +447,9 @@ export const IposPage: React.FC = () => {
                   <th className="py-3 px-4">Lot Size</th>
                   <th className="py-3 px-4">Issue Dates</th>
                   <th className="py-3 px-4">Min. Investment</th>
-                  <th className="py-3 px-4">GMP</th>
+                  <th className="py-3 px-4">
+                    {statusFilter === 'LISTED' ? 'Listing Price' : 'GMP'}
+                  </th>
                   {statusFilter === 'LISTED' && (
                     <th className="py-3 px-4">Current Price</th>
                   )}
@@ -602,9 +604,43 @@ export const IposPage: React.FC = () => {
                           {formatCurrency(minInvestment)}
                         </td>
 
-                        {/* 6. GMP Column: Percentage first then price; Green if positive, Red if negative */}
-                        <td className="py-3.5 px-4">
-                          {hasGmp ? (
+                        {/* 6. Contextual Column: Listing Price & % for LISTED; GMP for other tabs */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {statusFilter === 'LISTED' ? (
+                            ipo.listingPrice !== null && ipo.listingPrice !== undefined ? (
+                              (() => {
+                                const listPrice = Number(ipo.listingPrice);
+                                const computedPct =
+                                  ipo.listingPercentage !== null && ipo.listingPercentage !== undefined
+                                    ? Number(ipo.listingPercentage)
+                                    : ipo.maxPrice > 0
+                                    ? ((listPrice - ipo.maxPrice) / ipo.maxPrice) * 100
+                                    : null;
+                                return (
+                                  <div>
+                                    <div className="font-semibold text-slate-900">
+                                      ₹{listPrice.toLocaleString('en-IN', {
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2,
+                                      })}
+                                    </div>
+                                    {computedPct !== null && (
+                                      <div
+                                        className={`text-[11px] font-medium ${
+                                          computedPct >= 0 ? 'text-emerald-700' : 'text-red-600'
+                                        }`}
+                                      >
+                                        {computedPct >= 0 ? '+' : ''}
+                                        {computedPct.toFixed(2)}%
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })()
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )
+                          ) : hasGmp ? (
                             <div className={`font-semibold ${gmpColorClass}`}>
                               <span>
                                 {ipo.gmpPercentage !== null && ipo.gmpPercentage !== undefined

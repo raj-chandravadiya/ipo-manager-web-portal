@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   X,
-  CheckCircle2,
-  XCircle,
   Clock,
   ExternalLink,
   Loader2,
   AlertCircle,
   SearchCheck,
+  RefreshCw,
 } from 'lucide-react';
 import {
   applicationApi,
@@ -18,6 +17,7 @@ import {
 import type { Application, IPO } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { formatINR } from '@/utils/formatters';
 
 interface CheckAllotmentModalProps {
   ipo: Pick<IPO, 'id' | 'companyName' | 'registrar' | 'registrarUrl'> | null;
@@ -38,6 +38,7 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
   const [checkingIds, setCheckingIds] = useState<Record<number, boolean>>({});
   const [resultsByAppId, setResultsByAppId] = useState<Record<number, AllotmentCheckResult>>({});
   const [errorsByAppId, setErrorsByAppId] = useState<Record<number, string>>({});
+  const [isBulkChecking, setIsBulkChecking] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !ipo?.id) {
@@ -50,6 +51,7 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
     setResultsByAppId({});
     setErrorsByAppId({});
     setCheckingIds({});
+    setIsBulkChecking(false);
 
     applicationApi
       .getApplications({ ipoId: ipo.id, limit: 100 })
@@ -101,7 +103,10 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
 
   if (!isOpen || !ipo) return null;
 
-  const handleCheckRow = async (app: Application) => {
+  const checkSingleRow = async (
+    app: Application,
+    force = false,
+  ): Promise<AllotmentCheckResult | null> => {
     setCheckingIds((prev) => ({ ...prev, [app.id]: true }));
     setErrorsByAppId((prev) => {
       const next = { ...prev };
@@ -110,36 +115,71 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
     });
 
     try {
-      const res = await allotmentApi.checkApplicationAllotment(app.id);
+      const res = await allotmentApi.checkApplicationAllotment(app.id, force);
       if (res?.success && res.data) {
         const result = res.data;
         setResultsByAppId((prev) => ({ ...prev, [app.id]: result }));
         if (result.status === 'ALLOTTED' || result.status === 'NOT_ALLOTTED') {
           setApplications((prev) =>
-            prev.map((row) =>
-              row.id === app.id
-                ? {
-                    ...row,
-                    sharesAllotted: result.sharesAllotted,
-                  }
-                : row,
-            ),
+            prev.map((row) => {
+              if (row.id !== app.id) return row;
+              const price = Number(row.ipo?.maxPrice || 0);
+              const allottedAmount =
+                price > 0
+                  ? Number((result.sharesAllotted * price).toFixed(2))
+                  : row.allottedAmount;
+              const refundAmount = Math.max(
+                0,
+                Number(((row.appliedAmount || 0) - allottedAmount).toFixed(2)),
+              );
+              return {
+                ...row,
+                sharesAllotted: result.sharesAllotted,
+                allottedAmount,
+                refundAmount,
+              };
+            }),
           );
-          onChecked?.();
         }
+        return result;
       }
+      return null;
     } catch (err: any) {
       const apiError = err as ApiError;
       setErrorsByAppId((prev) => ({
         ...prev,
         [app.id]: apiError?.message || 'Unable to verify allotment right now.',
       }));
+      return null;
     } finally {
       setCheckingIds((prev) => {
         const next = { ...prev };
         delete next[app.id];
         return next;
       });
+    }
+  };
+
+  const handleCheckRow = async (app: Application, force = false) => {
+    const res = await checkSingleRow(app, force);
+    if (res && (res.status === 'ALLOTTED' || res.status === 'NOT_ALLOTTED')) {
+      onChecked?.();
+    }
+  };
+
+  const recheckableRows = [...applications];
+
+  const handleCheckAllRows = async () => {
+    if (isBulkChecking || recheckableRows.length === 0) return;
+    setIsBulkChecking(true);
+    const targets = [...recheckableRows];
+    try {
+      for (const app of targets) {
+        await checkSingleRow(app, true);
+      }
+      onChecked?.();
+    } finally {
+      setIsBulkChecking(false);
     }
   };
 
@@ -214,8 +254,25 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                     <th className="py-3 px-4">Name</th>
                     <th className="py-3 px-4">PAN</th>
                     <th className="py-3 px-4">Applied Shares</th>
-                    <th className="py-3 px-4">Allotment Result</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                    <th className="py-3 px-4">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span>Allotments</span>
+                        <button
+                          type="button"
+                          onClick={() => void handleCheckAllRows()}
+                          disabled={isBulkChecking || recheckableRows.length === 0}
+                          title="Force recheck allotment for all applications one by one"
+                          aria-label="Force recheck allotment for all applications"
+                          className="p-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${
+                              isBulkChecking ? 'animate-spin text-[#0e4b3e]' : ''
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
@@ -227,7 +284,17 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                     ).toUpperCase();
                     const isChecking = Boolean(checkingIds[app.id]);
                     const checkResult = resultsByAppId[app.id];
+                    const savedCheck = app.allotmentCheck ?? null;
+                    const hasAllotmentRecord = Boolean(checkResult || savedCheck);
+                    const effectiveStatus = checkResult?.status ?? savedCheck?.status ?? null;
                     const rowError = errorsByAppId[app.id];
+                    const allottedCount =
+                      effectiveStatus === 'ALLOTTED'
+                        ? (checkResult?.sharesAllotted ??
+                          savedCheck?.sharesAllotted ??
+                          app.sharesAllotted ??
+                          0)
+                        : 0;
 
                     return (
                       <tr key={app.id} className="hover:bg-slate-50/60 transition-colors">
@@ -245,56 +312,133 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                           {displayPan}
                         </td>
                         <td className="py-3.5 px-4 font-semibold text-slate-800">
-                          {(app.sharesApplied || 0).toLocaleString('en-IN')} shares
+                          {(app.sharesApplied || 0).toLocaleString('en-IN')}{' '}
+                          {app.sharesApplied === 1 ? 'share' : 'shares'}
                         </td>
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
                           {rowError ? (
-                            <div className="text-[11px] text-rose-600 font-medium">
-                              {rowError}
+                            <div className="space-y-1">
+                              <div className="text-[11px] text-rose-600 font-medium whitespace-normal max-w-[200px]">
+                                {rowError}
+                              </div>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => void handleCheckRow(app, true)}
+                                disabled={isChecking || isBulkChecking}
+                                isLoading={isChecking}
+                              >
+                                Retry
+                              </Button>
                             </div>
-                          ) : checkResult ? (
-                            <div>
-                              {checkResult.status === 'ALLOTTED' ? (
-                                <Badge variant="green" size="sm">
-                                  <CheckCircle2 className="w-3 h-3 mr-1" />
-                                  Allotted · {checkResult.sharesAllotted} sh
-                                </Badge>
-                              ) : checkResult.status === 'NOT_ALLOTTED' ? (
-                                <Badge variant="slate" size="sm">
-                                  <XCircle className="w-3 h-3 mr-1" />
-                                  Not Allotted
-                                </Badge>
-                              ) : checkResult.status === 'NOT_DECLARED' ? (
-                                <Badge variant="amber" size="sm">
-                                  <Clock className="w-3 h-3 mr-1" />
-                                  Not Declared
-                                </Badge>
-                              ) : (
-                                <Badge variant="slate" size="sm">
-                                  Not Found
-                                </Badge>
-                              )}
+                          ) : !hasAllotmentRecord ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => void handleCheckRow(app)}
+                              disabled={isChecking || isBulkChecking}
+                              isLoading={isChecking}
+                            >
+                              {isChecking ? 'Checking...' : 'Check Allotment'}
+                            </Button>
+                          ) : effectiveStatus === 'ALLOTTED' || allottedCount > 0 ? (
+                            <div className="flex items-center gap-2">
+                              <div>
+                                <div className="font-semibold text-emerald-800">
+                                  {allottedCount.toLocaleString('en-IN')}{' '}
+                                  {allottedCount === 1 ? 'share' : 'shares'}
+                                </div>
+                                {app.allottedAmount > 0 && (
+                                  <div className="text-[11px] text-emerald-700 font-medium">
+                                    {formatINR(app.allottedAmount)}
+                                  </div>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckRow(app, true)}
+                                disabled={isChecking || isBulkChecking}
+                                title="Force recheck allotment"
+                                aria-label="Force recheck allotment"
+                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                />
+                              </button>
                             </div>
-                          ) : (app.sharesAllotted || 0) > 0 ? (
-                            <Badge variant="green" size="sm">
-                              Allotted · {app.sharesAllotted} sh
-                            </Badge>
+                          ) : effectiveStatus === 'NOT_DECLARED' ? (
+                            <div className="flex items-center gap-2">
+                              <Badge variant="amber" size="sm">
+                                <Clock className="w-3 h-3 mr-1" />
+                                Not Declared
+                              </Badge>
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckRow(app, true)}
+                                disabled={isChecking || isBulkChecking}
+                                title="Force recheck allotment"
+                                aria-label="Force recheck allotment"
+                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                />
+                              </button>
+                            </div>
+                          ) : effectiveStatus === 'NOT_AVAILABLE' ? (
+                            <div className="flex items-center gap-2">
+                              <Badge variant="slate" size="sm">
+                                Not Available
+                              </Badge>
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckRow(app, true)}
+                                disabled={isChecking || isBulkChecking}
+                                title="Force recheck allotment"
+                                aria-label="Force recheck allotment"
+                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                />
+                              </button>
+                            </div>
+                          ) : effectiveStatus === 'NOT_FOUND' ? (
+                            <div className="flex items-center gap-2">
+                              <Badge variant="slate" size="sm">
+                                Not Found
+                              </Badge>
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckRow(app, true)}
+                                disabled={isChecking || isBulkChecking}
+                                title="Force recheck allotment"
+                                aria-label="Force recheck allotment"
+                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                />
+                              </button>
+                            </div>
                           ) : (
-                            <span className="text-slate-400">
-                              {app.status?.displayName || 'Pending check'}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-slate-600">0 shares</span>
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckRow(app, true)}
+                                disabled={isChecking || isBulkChecking}
+                                title="Force recheck allotment"
+                                aria-label="Force recheck allotment"
+                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                />
+                              </button>
+                            </div>
                           )}
-                        </td>
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => handleCheckRow(app)}
-                            disabled={isChecking}
-                            isLoading={isChecking}
-                          >
-                            {isChecking ? 'Checking...' : 'Check Allotment'}
-                          </Button>
                         </td>
                       </tr>
                     );

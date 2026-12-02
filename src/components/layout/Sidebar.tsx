@@ -18,7 +18,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile }) => {
-  const { user, refreshProfile } = useAuth();
+  const { refreshProfile } = useAuth();
 
   const navItems = [
     { name: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
@@ -90,34 +90,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile }) => {
           );
         })}
       </nav>
-
-      <div className="p-4 border-t border-slate-100">
-        <NavLink
-          to="/profile"
-          onClick={() => {
-            onCloseMobile?.();
-            refreshProfile().catch((err) => {
-              console.warn('Profile sync on click failed:', err);
-            });
-          }}
-          className="flex items-center gap-3 p-2 rounded-lg hover:bg-slate-50 transition-colors group"
-        >
-          <div className="w-9 h-9 rounded-full bg-forest-100 border border-forest-300 text-forest-900 font-bold flex items-center justify-center text-xs">
-            {user?.name
-              ? user.name
-                  .split(' ')
-                  .map((n: string) => n[0])
-                  .slice(0, 2)
-                  .join('')
-              : 'RK'}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-slate-800 truncate group-hover:text-forest-900">
-              {user?.name || 'User'}
-            </p>
-          </div>
-        </NavLink>
-      </div>
     </aside>
   );
 };

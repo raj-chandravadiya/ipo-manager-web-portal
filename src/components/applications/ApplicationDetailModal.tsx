@@ -5,8 +5,6 @@ import {
   UserCheck,
   TrendingUp,
   Receipt,
-  Copy,
-  Check,
   CheckCircle2,
   Banknote,
   ShieldCheck,
@@ -27,7 +25,6 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const [copiedRef, setCopiedRef] = useState(false);
   const [cmpLoading, setCmpLoading] = useState(false);
   const [liveCmp, setLiveCmp] = useState<{
     currentPrice: number | null;
@@ -93,16 +90,6 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   if (!isOpen || !application) return null;
 
   const app = application;
-
-  // Handle Copy Reference Number
-  const handleCopyRef = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (app.referenceNumber) {
-      navigator.clipboard.writeText(app.referenceNumber);
-      setCopiedRef(true);
-      setTimeout(() => setCopiedRef(false), 2000);
-    }
-  };
 
   // --- Category 1: IPO Calculations ---
   const sharePrice =
@@ -230,26 +217,6 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                 <span className="text-xs font-medium px-2 py-0.5 rounded bg-emerald-50 text-[#0e4b3e] border border-emerald-200">
                   {app.ipo?.ipoType?.displayName || 'Main Board'}
                 </span>
-              </div>
-
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-xs font-mono font-medium text-slate-500">
-                  Ref: {app.referenceNumber}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyRef}
-                  className="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors cursor-pointer"
-                  title="Copy reference number"
-                >
-                  {copiedRef ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-sans text-emerald-600 font-semibold">
-                      <Check className="w-3.5 h-3.5" /> Copied
-                    </span>
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                </button>
               </div>
             </div>
           </div>
@@ -856,13 +823,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         </div>
 
         {/* ================= MODAL FOOTER ================= */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-4">
-          <div className="text-xs text-slate-500">
-            Application Reference:{' '}
-            <span className="font-mono font-medium text-slate-700">
-              {app.referenceNumber}
-            </span>
-          </div>
+        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-4">
           <button
             type="button"
             onClick={onClose}
