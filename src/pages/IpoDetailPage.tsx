@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { ipoApi, applicationApi, type ApiError } from '@/services/api';
+import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import type { IPO, IPOSubscription, Application } from '@/types';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -89,7 +90,7 @@ export const IpoDetailPage: React.FC = () => {
           });
 
           // Fetch fresh live CMP asynchronously on-demand without blocking page render
-          if (item.status?.code === 'LISTED') {
+          if (ENABLE_IPO_PREMIUM_DATA && item.status?.code === 'LISTED') {
             setCmpLoading(true);
             ipoApi
               .getIpoCurrentPrice(ipoId)
@@ -413,8 +414,13 @@ export const IpoDetailPage: React.FC = () => {
 
       {/* Top Key Metrics Banner (Requirement 1, 2, 8, 9) */}
       <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden shadow-2xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80">
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 ${
+            ENABLE_IPO_PREMIUM_DATA ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+          } divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80`}
+        >
           {/* Column 1: Listing Gain (if Listed) OR GMP (if Not Listed) - No words 'NSE/BSE' in title */}
+          {ENABLE_IPO_PREMIUM_DATA && (
           <div className="p-5 sm:p-6 space-y-1">
             {isListed ? (
               <>
@@ -510,6 +516,7 @@ export const IpoDetailPage: React.FC = () => {
               </>
             )}
           </div>
+          )}
 
           {/* Column 2: Price Band */}
           <div className="p-5 sm:p-6 space-y-1">
@@ -541,7 +548,7 @@ export const IpoDetailPage: React.FC = () => {
 
           {/* Column 4: Current Price (if Listed - Requirement 8 & 9) OR Minimum Investment (if Not Listed) */}
           <div className="p-5 sm:p-6 space-y-1">
-            {isListed ? (
+            {ENABLE_IPO_PREMIUM_DATA && isListed ? (
               <>
                 {/* No 'NSE/BSE' in title (Requirement 8) */}
                 <div className="text-xs uppercase font-semibold text-slate-500 tracking-wider flex items-center gap-1.5">
@@ -706,6 +713,7 @@ export const IpoDetailPage: React.FC = () => {
           </Card>
 
           {/* Subscription Breakdown Card (Requirement 5 & 6) */}
+          {ENABLE_IPO_PREMIUM_DATA && (
           <Card>
             <CardContent className="p-6 md:p-8 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -801,6 +809,7 @@ export const IpoDetailPage: React.FC = () => {
               </div>
             </CardContent>
           </Card>
+          )}
 
           {/* Dedicated Block for Lead Managers (Simple numbered format, No count badge, No boxes - Requirement 2 & 3) */}
           <Card>
@@ -1129,6 +1138,7 @@ export const IpoDetailPage: React.FC = () => {
       </div>
 
       {/* Bottom Informational Note */}
+      {ENABLE_IPO_PREMIUM_DATA && (
       <div className="bg-sky-50 border border-sky-200 rounded-lg p-4 flex items-start gap-3 text-sky-950">
         <Info className="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />
         <div className="text-xs space-y-1">
@@ -1139,6 +1149,7 @@ export const IpoDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
       <CheckAllotmentModal
         ipo={ipo}

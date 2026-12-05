@@ -13,6 +13,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
+import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import {
   applicationApi,
   ipoApi,
@@ -143,6 +144,7 @@ export const ApplicationsPage: React.FC = () => {
   );
 
   const refreshStaleCmpForApps = useCallback(async (apps: Application[]) => {
+    if (!ENABLE_IPO_PREMIUM_DATA) return;
     const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
     const nowMs = Date.now();
     const staleIpoIds: number[] = [];
@@ -310,14 +312,16 @@ export const ApplicationsPage: React.FC = () => {
   };
 
   const showListingPrice =
-    statusFilter === 'LISTED' ||
-    statusFilter === 'SETTLED' ||
-    statusFilter === 'CLOSED';
+    ENABLE_IPO_PREMIUM_DATA &&
+    (statusFilter === 'LISTED' ||
+      statusFilter === 'SETTLED' ||
+      statusFilter === 'CLOSED');
 
   const showCurrentPrice =
-    statusFilter === 'LISTED' ||
-    statusFilter === 'SETTLED' ||
-    statusFilter === 'CLOSED';
+    ENABLE_IPO_PREMIUM_DATA &&
+    (statusFilter === 'LISTED' ||
+      statusFilter === 'SETTLED' ||
+      statusFilter === 'CLOSED');
 
   const showSellPrice =
     statusFilter === 'SETTLED' ||

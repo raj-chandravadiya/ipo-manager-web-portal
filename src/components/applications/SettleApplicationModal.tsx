@@ -9,6 +9,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { ipoApi } from '@/services/api';
+import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import type { Application } from '@/types';
 import { formatINR, formatDate } from '@/utils/formatters';
 import { useData } from '@/context/DataContext';
@@ -39,13 +40,13 @@ export const SettleApplicationModal: React.FC<SettleApplicationModalProps> = ({
   // Initialize/reset form when modal opens
   useEffect(() => {
     if (isOpen && application) {
-      // If application already has salePrice, prefill; otherwise suggest current price or listing price
+      // If application already has salePrice, prefill; otherwise suggest current price or listing price when market data is enabled
       const suggestedPrice =
         application.salePrice != null
           ? String(application.salePrice)
-          : application.ipo?.currentPrice != null
+          : ENABLE_IPO_PREMIUM_DATA && application.ipo?.currentPrice != null
           ? String(application.ipo.currentPrice)
-          : application.ipo?.listingPrice != null
+          : ENABLE_IPO_PREMIUM_DATA && application.ipo?.listingPrice != null
           ? String(application.ipo.listingPrice)
           : '';
       setSellPriceInput(suggestedPrice);
@@ -54,6 +55,7 @@ export const SettleApplicationModal: React.FC<SettleApplicationModalProps> = ({
       setLoading(false);
 
       if (
+        ENABLE_IPO_PREMIUM_DATA &&
         application.salePrice == null &&
         application.ipo?.id &&
         application.ipo.status?.code === 'LISTED'

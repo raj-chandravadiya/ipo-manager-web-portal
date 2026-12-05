@@ -10,6 +10,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { ipoApi, type ApiError } from '@/services/api';
+import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import type { IPO } from '@/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -216,6 +217,10 @@ export const IposPage: React.FC = () => {
 
   // Trigger one non-blocking batch CMP request for the current paginated LISTED IPOs
   const fetchPaginatedBatchCmp = useCallback(async (pageIpos: IPO[]) => {
+    if (!ENABLE_IPO_PREMIUM_DATA) {
+      setCmpLoadingIds({});
+      return;
+    }
     const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
     const nowMs = Date.now();
     const listedIpos = pageIpos.filter((i) => i.status?.code === 'LISTED');
@@ -447,10 +452,12 @@ export const IposPage: React.FC = () => {
                   <th className="py-3 px-4">Lot Size</th>
                   <th className="py-3 px-4">Issue Dates</th>
                   <th className="py-3 px-4">Min. Investment</th>
-                  <th className="py-3 px-4">
-                    {statusFilter === 'LISTED' ? 'Listing Price' : 'GMP'}
-                  </th>
-                  {statusFilter === 'LISTED' && (
+                  {ENABLE_IPO_PREMIUM_DATA && (
+                    <th className="py-3 px-4">
+                      {statusFilter === 'LISTED' ? 'Listing Price' : 'GMP'}
+                    </th>
+                  )}
+                  {ENABLE_IPO_PREMIUM_DATA && statusFilter === 'LISTED' && (
                     <th className="py-3 px-4">Current Price</th>
                   )}
                   <th className="py-3 px-4 text-right">Action</th>
@@ -477,10 +484,12 @@ export const IposPage: React.FC = () => {
                       <td className="py-3.5 px-4">
                         <div className="h-4 bg-slate-200 rounded w-20"></div>
                       </td>
-                      <td className="py-3.5 px-4">
-                        <div className="h-4 bg-slate-200 rounded w-16"></div>
-                      </td>
-                      {statusFilter === 'LISTED' && (
+                      {ENABLE_IPO_PREMIUM_DATA && (
+                        <td className="py-3.5 px-4">
+                          <div className="h-4 bg-slate-200 rounded w-16"></div>
+                        </td>
+                      )}
+                      {ENABLE_IPO_PREMIUM_DATA && statusFilter === 'LISTED' && (
                         <td className="py-3.5 px-4">
                           <div className="h-4 bg-slate-200 rounded w-16"></div>
                         </td>
@@ -492,7 +501,10 @@ export const IposPage: React.FC = () => {
                   ))
                 ) : ipos.length === 0 ? (
                   <tr>
-                    <td colSpan={statusFilter === 'LISTED' ? 8 : 7} className="py-14 text-center text-slate-400">
+                    <td
+                      colSpan={6 + (ENABLE_IPO_PREMIUM_DATA ? (statusFilter === 'LISTED' ? 2 : 1) : 0)}
+                      className="py-14 text-center text-slate-400"
+                    >
                       <p className="font-semibold text-slate-700 text-sm">No IPOs found</p>
                       <p className="text-xs text-slate-400 mt-1">
                         No issues match your selected filters in the{' '}
@@ -605,6 +617,7 @@ export const IposPage: React.FC = () => {
                         </td>
 
                         {/* 6. Contextual Column: Listing Price & % for LISTED; GMP for other tabs */}
+                        {ENABLE_IPO_PREMIUM_DATA && (
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           {statusFilter === 'LISTED' ? (
                             ipo.listingPrice !== null && ipo.listingPrice !== undefined ? (
@@ -660,9 +673,10 @@ export const IposPage: React.FC = () => {
                             <span className="text-slate-400">Not available</span>
                           )}
                         </td>
+                        )}
 
                         {/* Contextual Current Price Column (LISTED tab; updated via batch API) */}
-                        {statusFilter === 'LISTED' && (
+                        {ENABLE_IPO_PREMIUM_DATA && statusFilter === 'LISTED' && (
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             {cmpLoadingIds[ipo.id] ? (
                               <span className="inline-flex items-center gap-1.5 text-slate-400 text-[11px]">

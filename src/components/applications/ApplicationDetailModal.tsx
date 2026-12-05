@@ -11,6 +11,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { ipoApi } from '@/services/api';
+import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import type { Application } from '@/types';
 import { formatINR, formatDate, maskPAN } from '@/utils/formatters';
 
@@ -35,7 +36,12 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     setLiveCmp(null);
     setCmpLoading(false);
 
-    if (!isOpen || !application?.ipo?.id || application.ipo.status?.code !== 'LISTED') {
+    if (
+      !ENABLE_IPO_PREMIUM_DATA ||
+      !isOpen ||
+      !application?.ipo?.id ||
+      application.ipo.status?.code !== 'LISTED'
+    ) {
       return;
     }
 
@@ -343,7 +349,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                   </p>
                 </div>
               </div>
-              {(cmpLoading || currentPrice != null) && (
+              {ENABLE_IPO_PREMIUM_DATA && (cmpLoading || currentPrice != null) && (
                 <div className="text-right">
                   <div className="text-xs text-slate-500 font-medium">Current Market Value</div>
                   <div className="text-base font-bold text-[#0e4b3e] font-mono flex items-center justify-end gap-1.5">
@@ -430,83 +436,87 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                 </div>
               </div>
 
-              {/* 10. Listing Price & Percentage */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Listing Price & Gain
-                </span>
-                {listingPrice != null ? (
-                  <div>
-                    <div className="text-sm font-bold text-slate-900 font-mono flex items-center gap-1.5">
-                      <span>{formatINR(listingPrice)}</span>
-                      {listingPercentage != null && (
-                        <span
-                          className={`text-xs font-semibold px-1.5 py-0.2 rounded ${
-                            listingPercentage >= 0
-                              ? 'text-emerald-700 bg-emerald-50'
-                              : 'text-rose-700 bg-rose-50'
-                          }`}
-                        >
-                          {listingPercentage >= 0 ? '+' : ''}
-                          {listingPercentage.toFixed(2)}%
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      {app.ipo?.listingDate ? `Listed on ${formatDate(app.ipo.listingDate)}` : 'Listing day return'}
-                    </div>
+              {ENABLE_IPO_PREMIUM_DATA && (
+                <>
+                  {/* 10. Listing Price & Percentage */}
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                      Listing Price & Gain
+                    </span>
+                    {listingPrice != null ? (
+                      <div>
+                        <div className="text-sm font-bold text-slate-900 font-mono flex items-center gap-1.5">
+                          <span>{formatINR(listingPrice)}</span>
+                          {listingPercentage != null && (
+                            <span
+                              className={`text-xs font-semibold px-1.5 py-0.2 rounded ${
+                                listingPercentage >= 0
+                                  ? 'text-emerald-700 bg-emerald-50'
+                                  : 'text-rose-700 bg-rose-50'
+                              }`}
+                            >
+                              {listingPercentage >= 0 ? '+' : ''}
+                              {listingPercentage.toFixed(2)}%
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {app.ipo?.listingDate ? `Listed on ${formatDate(app.ipo.listingDate)}` : 'Listing day return'}
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="text-sm font-medium text-slate-400">
+                          Awaiting listing
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {app.ipo?.listingDate ? `Listing: ${formatDate(app.ipo.listingDate)}` : 'Listing date not declared'}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div>
-                    <div className="text-sm font-medium text-slate-400">
-                      Awaiting listing
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      {app.ipo?.listingDate ? `Listing: ${formatDate(app.ipo.listingDate)}` : 'Listing date not declared'}
-                    </div>
-                  </div>
-                )}
-              </div>
 
-              {/* 11. Current Price & Percentage */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1">
-                  <span>Current Price & Gain</span>
-                  {cmpLoading && <Loader2 className="w-3 h-3 animate-spin text-slate-400" />}
-                </span>
-                {cmpLoading ? (
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 py-0.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Fetching live price...</span>
+                  {/* 11. Current Price & Percentage */}
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1">
+                      <span>Current Price & Gain</span>
+                      {cmpLoading && <Loader2 className="w-3 h-3 animate-spin text-slate-400" />}
+                    </span>
+                    {cmpLoading ? (
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 py-0.5">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Fetching live price...</span>
+                      </div>
+                    ) : currentPrice != null ? (
+                      <div>
+                        <div className="text-sm font-bold text-slate-900 font-mono flex items-center gap-1.5">
+                          <span>{formatINR(currentPrice)}</span>
+                          {currentPercentage != null && (
+                            <span
+                              className={`text-xs font-semibold px-1.5 py-0.2 rounded ${
+                                currentPercentage >= 0
+                                  ? 'text-emerald-700 bg-emerald-50'
+                                  : 'text-rose-700 bg-rose-50'
+                              }`}
+                            >
+                              {currentPercentage >= 0 ? '+' : ''}
+                              {currentPercentage.toFixed(2)}%
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          vs Offer Price ({formatINR(sharePrice)})
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="text-sm font-medium text-slate-400">—</div>
+                        <div className="text-xs text-slate-400">Live price not declared</div>
+                      </div>
+                    )}
                   </div>
-                ) : currentPrice != null ? (
-                  <div>
-                    <div className="text-sm font-bold text-slate-900 font-mono flex items-center gap-1.5">
-                      <span>{formatINR(currentPrice)}</span>
-                      {currentPercentage != null && (
-                        <span
-                          className={`text-xs font-semibold px-1.5 py-0.2 rounded ${
-                            currentPercentage >= 0
-                              ? 'text-emerald-700 bg-emerald-50'
-                              : 'text-rose-700 bg-rose-50'
-                          }`}
-                        >
-                          {currentPercentage >= 0 ? '+' : ''}
-                          {currentPercentage.toFixed(2)}%
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      vs Offer Price ({formatINR(sharePrice)})
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="text-sm font-medium text-slate-400">—</div>
-                    <div className="text-xs text-slate-400">Live price not declared</div>
-                  </div>
-                )}
-              </div>
+                </>
+              )}
             </div>
           </div>
 
