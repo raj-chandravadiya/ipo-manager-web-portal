@@ -10,6 +10,13 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    define: {
+      'import.meta.env.ENABLE_IPO_PREMIUM_FEATURES': JSON.stringify(
+        env.ENABLE_IPO_PREMIUM_FEATURES ??
+          env.VITE_ENABLE_IPO_PREMIUM_FEATURES ??
+          'false',
+      ),
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),

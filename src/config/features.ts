@@ -1,5 +1,12 @@
 /**
- * Feature flags for temporary / toggleable frontend capabilities.
- * Set to true when ipopremium.in data fetching is restored.
+ * Feature flag controlling IPO Premium market data display (GMP, listing price, CMP, subscriptions).
+ * Controlled via ENABLE_IPO_PREMIUM_FEATURES=true|false in web-portal/.env (defaults to false).
  */
-export const ENABLE_IPO_PREMIUM_DATA = false;
+const rawFlag =
+  import.meta.env.ENABLE_IPO_PREMIUM_FEATURES ??
+  import.meta.env.VITE_ENABLE_IPO_PREMIUM_FEATURES;
+
+export const ENABLE_IPO_PREMIUM_FEATURES =
+  String(rawFlag ?? 'false').trim().toLowerCase() === 'true';
+
+export const ENABLE_IPO_PREMIUM_DATA = ENABLE_IPO_PREMIUM_FEATURES;
