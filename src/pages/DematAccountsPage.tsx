@@ -209,10 +209,13 @@ export const DematAccountsPage: React.FC = () => {
     }
   };
 
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
+
   const handleResetFilters = () => {
     setSearchQuery('');
     setOwnershipFilter('ALL');
     setPage(1);
+    setShowMobileSearch(false);
   };
 
   return (
@@ -231,25 +234,92 @@ export const DematAccountsPage: React.FC = () => {
       <PageHeader
         title="Demate Accounts"
         description="Manage holder identities and their linked investment records."
+        className="flex-row items-start sm:items-center justify-between gap-3"
         actions={
           <Button
             variant="primary"
             size="md"
             onClick={() => navigate('/demat-accounts/new')}
-            className="gap-2"
+            aria-label="Add Demat account"
+            className="gap-2 w-10 h-10 p-0 md:w-auto md:h-auto md:px-4 md:py-2 justify-center shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Demat account</span>
+            <span className="hidden md:inline">Add Demat account</span>
           </Button>
         }
       />
 
       {/* Main Table Card - Top counters & Holder Directory header removed as requested */}
       <Card>
-        <CardContent className="p-6 space-y-5">
-          <div ref={menuContainerRef} className="space-y-5">
-            {/* Search and Filters Bar */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <CardContent className="p-4 md:p-6 space-y-4 md:space-y-5">
+          <div ref={menuContainerRef} className="space-y-4 md:space-y-5">
+            {/* Mobile Compact Toolbar */}
+            <div className="md:hidden space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar">
+                  {[
+                    { value: 'ALL', label: 'All' },
+                    { value: 'OWN', label: 'Self' },
+                    { value: 'FAMILY_FRIEND', label: 'Family' },
+                    { value: 'THIRD_PARTY', label: 'Third party' },
+                  ].map((seg) => {
+                    const isSelected = ownershipFilter === seg.value;
+                    return (
+                      <button
+                        key={seg.value}
+                        type="button"
+                        onClick={() => setOwnershipFilter(seg.value as any)}
+                        className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border whitespace-nowrap shrink-0 transition-colors ${
+                          isSelected
+                            ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 shadow-xs'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {seg.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowMobileSearch((prev) => !prev)}
+                  aria-label="Toggle search"
+                  className={`p-2 rounded-lg border shrink-0 transition-colors ${
+                    showMobileSearch || searchQuery
+                      ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+              </div>
+
+              {(showMobileSearch || searchQuery) && (
+                <div className="relative">
+                  <Input
+                    placeholder="Search by name, PAN or mobile"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    prefixIcon={<Search className="w-4 h-4 text-slate-400" />}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setShowMobileSearch(false);
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Search and Filters Bar (Desktop) */}
+            <div className="hidden md:flex md:flex-row md:items-end justify-between gap-4">
               {/* Search Input - 'masked' word removed from placeholder */}
               <div className="w-full md:max-w-md">
                 <Input
@@ -291,9 +361,9 @@ export const DematAccountsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Filter Reset if filters active */}
+            {/* Filter Reset if filters active (Desktop) */}
             {(searchQuery || ownershipFilter !== 'ALL') && (
-              <div className="flex items-center justify-end pt-1">
+              <div className="hidden md:flex items-center justify-end pt-1">
                 <button
                   type="button"
                   onClick={handleResetFilters}
@@ -305,8 +375,138 @@ export const DematAccountsPage: React.FC = () => {
               </div>
             )}
 
-            {/* Demat Accounts Data Table */}
-            <div className="overflow-x-auto rounded-lg border border-slate-200 min-h-[380px]">
+            {/* Mobile Card List (Single-Column Full Width) */}
+            <div className="md:hidden space-y-3">
+              {isLoading ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                  <div className="flex flex-col items-center gap-2 text-slate-500 text-xs">
+                    <div className="w-5 h-5 border-2 border-[#0e4b3e] border-t-transparent rounded-full animate-spin" />
+                    <span>Loading demat accounts...</span>
+                  </div>
+                </div>
+              ) : paginatedAccounts.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                  <div className="flex flex-col items-center gap-2 text-slate-400">
+                    <Search className="w-7 h-7 stroke-1.5" />
+                    <p className="text-sm font-medium text-slate-600">No demat accounts found</p>
+                    <p className="text-xs text-slate-400">
+                      {searchQuery || ownershipFilter !== 'ALL'
+                        ? 'Try adjusting your search or filter criteria.'
+                        : 'Add your first demat account to start tracking applications.'}
+                    </p>
+                    {(searchQuery || ownershipFilter !== 'ALL') && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="mt-1 text-xs font-semibold text-[#0e4b3e] hover:underline"
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                paginatedAccounts.map((acc) => {
+                  const holderCode = acc.holderType?.code;
+                  const holderBadgeClass =
+                    holderCode === 'OWN'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : holderCode === 'FAMILY_FRIEND'
+                      ? 'bg-sky-50 text-sky-800 border-sky-200'
+                      : 'bg-slate-100 text-slate-700 border-slate-200';
+                  const linkedCount = acc.linkedApplicationsCount || 0;
+                  const isMenuOpen = activeMenuId === acc.id;
+
+                  return (
+                    <div
+                      key={acc.id}
+                      className="relative w-full h-[108px] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs flex flex-col justify-between"
+                    >
+                      {/* Top row: Holder Name + Badge + 3-dot Menu */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <Link
+                            to={`/demat-accounts/${acc.id}`}
+                            className="text-sm font-semibold text-slate-900 hover:text-[#0e4b3e] truncate"
+                          >
+                            {acc.holderName}
+                          </Link>
+                          <span
+                            className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${holderBadgeClass}`}
+                          >
+                            {acc.holderType?.displayName || 'Account'}
+                          </span>
+                        </div>
+
+                        <div className="relative shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuId((prev) => (prev === acc.id ? null : acc.id));
+                            }}
+                            aria-label={`Actions for ${acc.holderName}`}
+                            className={`p-1 rounded-lg border transition-colors inline-flex items-center justify-center ${
+                              isMenuOpen
+                                ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+
+                          {isMenuOpen && (
+                            <div className="absolute right-0 mt-1.5 w-40 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1 z-40 text-left divide-y divide-slate-100">
+                              <div className="py-0.5">
+                                <Link
+                                  to={`/demat-accounts/${acc.id}`}
+                                  onClick={() => setActiveMenuId(null)}
+                                  className="flex items-center px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  <Eye className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                                  <span>View Details</span>
+                                </Link>
+                              </div>
+                              <div className="py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuId(null);
+                                    setAccountToDelete(acc);
+                                  }}
+                                  className="w-full flex items-center px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50/70"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 mr-2 text-red-500" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Middle row: PAN & Mobile without extra titles */}
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0 truncate">
+                          <CopyableValue value={acc.panNumber} placeholder="No PAN" label="PAN" />
+                        </div>
+                        <div className="shrink-0">
+                          <CopyableValue value={acc.mobileNumber} placeholder="—" label="Mobile number" />
+                        </div>
+                      </div>
+
+                      {/* Bottom row: linked count */}
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {linkedCount} {linkedCount === 1 ? 'application' : 'applications'}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Demat Accounts Data Table (Desktop) */}
+            <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200 min-h-[380px]">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                   <tr>

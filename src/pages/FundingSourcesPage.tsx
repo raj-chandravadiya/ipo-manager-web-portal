@@ -12,6 +12,7 @@ import {
   CreditCard,
   Smartphone,
   Loader2,
+  X,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { fundingSourceApi } from '@/services/api';
@@ -90,6 +91,9 @@ export const FundingSourcesPage: React.FC = () => {
   // Pagination
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+
+  // Mobile toolbar toggle
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
 
   // Three-dots dropdown menu state
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
@@ -227,15 +231,17 @@ export const FundingSourcesPage: React.FC = () => {
       <PageHeader
         title="Funding Source"
         description="Manage investor payment accounts for UPI autopay and ASBA netbanking."
+        className="flex-row items-start sm:items-center justify-between gap-3"
         actions={
           <Button
             variant="primary"
             size="md"
             onClick={() => navigate('/funding-sources/new')}
-            className="gap-2"
+            aria-label="Add funding source"
+            className="gap-2 w-10 h-10 p-0 md:w-auto md:h-auto md:px-4 md:py-2 justify-center shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Add funding source</span>
+            <span className="hidden md:inline">Add funding source</span>
           </Button>
         }
       />
@@ -246,9 +252,80 @@ export const FundingSourcesPage: React.FC = () => {
           title="Funding directory"
           subtitle="These are payment references used for bidding. Bank credentials and OTPs are never stored."
         />
-        <CardContent className="space-y-4">
-          {/* Search bar (Single wide input, payment type filter removed) */}
-          <div className="w-full">
+        <CardContent className="p-4 md:p-6 space-y-4">
+          {/* Mobile Compact Toolbar */}
+          <div className="md:hidden space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar">
+                {[
+                  { value: 'ALL', label: 'All' },
+                  { value: 'EXISTING_INVESTOR', label: 'Existing' },
+                  { value: 'OTHER_INVESTOR', label: 'Other' },
+                ].map((opt) => {
+                  const isSelected = sourceTypeFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setSourceTypeFilter(opt.value as any);
+                        setPage(1);
+                      }}
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border whitespace-nowrap shrink-0 transition-colors ${
+                        isSelected
+                          ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 shadow-xs'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowMobileSearch((prev) => !prev)}
+                aria-label="Toggle search"
+                className={`p-2 rounded-lg border shrink-0 transition-colors ${
+                  showMobileSearch || searchQuery
+                    ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(showMobileSearch || searchQuery) && (
+              <div className="relative">
+                <Input
+                  placeholder="Search investor, bank, UPI or ref"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  prefixIcon={<Search className="w-4 h-4 text-slate-400" />}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setPage(1);
+                    setShowMobileSearch(false);
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Search bar (Desktop) */}
+          <div className="hidden md:block w-full">
             <Input
               placeholder="Search by investor name, bank, payment identifier, or reference"
               value={searchQuery}
@@ -260,8 +337,8 @@ export const FundingSourcesPage: React.FC = () => {
             />
           </div>
 
-          {/* Segmented Filter Bar */}
-          <div className="pt-1">
+          {/* Segmented Filter Bar (Desktop) */}
+          <div className="hidden md:block pt-1">
             <SegmentedControl
               value={sourceTypeFilter}
               onChange={(v) => {
@@ -276,12 +353,169 @@ export const FundingSourcesPage: React.FC = () => {
             />
           </div>
 
-          {/* Directory Table */}
-          <div
-            ref={menuContainerRef}
-            className="overflow-x-auto rounded-lg border border-slate-200 mt-2"
-          >
-            <table className="w-full text-xs text-left">
+          {/* Directory Listing */}
+          <div ref={menuContainerRef} className="mt-2">
+            {/* Mobile Card List (Single-Column Full Width) */}
+            <div className="md:hidden space-y-3">
+              {isLoading ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                  <div className="flex flex-col items-center gap-2 text-slate-500 text-xs">
+                    <div className="w-5 h-5 border-2 border-[#0e4b3e] border-t-transparent rounded-full animate-spin" />
+                    <span>Loading funding sources...</span>
+                  </div>
+                </div>
+              ) : paginatedSources.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                  <div className="flex flex-col items-center gap-2 text-slate-400">
+                    <CreditCard className="w-7 h-7 stroke-1.5" />
+                    <p className="text-sm font-medium text-slate-600">No funding sources found</p>
+                    <p className="text-xs text-slate-400">
+                      {searchQuery || sourceTypeFilter !== 'ALL'
+                        ? 'Try adjusting your search or filter criteria.'
+                        : 'Add a funding source to track UPI mandates and bank blocks.'}
+                    </p>
+                    {(searchQuery || sourceTypeFilter !== 'ALL') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSourceTypeFilter('ALL');
+                          setPage(1);
+                        }}
+                        className="mt-1 text-xs font-semibold text-[#0e4b3e] hover:underline"
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                paginatedSources.map((source) => {
+                  const isUpi = source.fundingMethod.code === 'UPI';
+                  const paymentIdentifier = isUpi
+                    ? source.upiId
+                    : source.accountLastFour
+                    ? `••••${source.accountLastFour}`
+                    : null;
+                  const isInvestor = source.sourceType.code === 'EXISTING_INVESTOR';
+                  const linkedCount = source.linkedApplicationsCount ?? 0;
+                  const isMenuOpen = activeMenuId === source.id;
+
+                  return (
+                    <div
+                      key={source.id}
+                      className="relative w-full h-[108px] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs flex flex-col justify-between"
+                    >
+                      {/* Top row: Label + Type Badge + 3-dot Menu */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <Link
+                            to={`/funding-sources/${source.id}`}
+                            className="text-sm font-semibold text-slate-900 hover:text-[#0e4b3e] truncate"
+                          >
+                            {source.displayLabel || source.investorName}
+                          </Link>
+                          <span
+                            className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              isInvestor
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}
+                          >
+                            {source.sourceType.displayName}
+                          </span>
+                        </div>
+
+                        <div className="relative shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuId((prev) => (prev === source.id ? null : source.id));
+                            }}
+                            aria-label={`Actions for ${source.displayLabel || source.investorName}`}
+                            className={`p-1 rounded-lg border transition-colors inline-flex items-center justify-center ${
+                              isMenuOpen
+                                ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                                : 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+
+                          {isMenuOpen && (
+                            <div className="absolute right-0 mt-1.5 w-40 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1 z-40 text-left divide-y divide-slate-100">
+                              <div className="py-0.5">
+                                <Link
+                                  to={`/funding-sources/${source.id}`}
+                                  onClick={() => setActiveMenuId(null)}
+                                  className="flex items-center px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  <Eye className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                                  <span>View Details</span>
+                                </Link>
+                              </div>
+                              <div className="py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuId(null);
+                                    setSourceToDelete(source);
+                                  }}
+                                  className="w-full flex items-center px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50/70"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 mr-2 text-red-500" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Middle row: Bank & Method + Payment identifier (no extra titles) */}
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <span className="truncate font-medium text-slate-700">
+                          {source.bank.displayName} · {source.fundingMethod.displayName}
+                        </span>
+                        <div className="shrink-0">
+                          {paymentIdentifier ? (
+                            <CopyableValue
+                              value={paymentIdentifier}
+                              label={isUpi ? 'UPI ID' : 'Account'}
+                            />
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Bottom row */}
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span className="truncate">
+                          {source.displayLabel &&
+                          source.investorName &&
+                          source.displayLabel !== source.investorName
+                            ? source.investorName
+                            : `${linkedCount} ${linkedCount === 1 ? 'application' : 'applications'}`}
+                        </span>
+                        {source.displayLabel &&
+                          source.investorName &&
+                          source.displayLabel !== source.investorName && (
+                            <span className="shrink-0">
+                              {linkedCount} {linkedCount === 1 ? 'app' : 'apps'}
+                            </span>
+                          )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-4">Investor & Reference</th>
@@ -444,6 +678,7 @@ export const FundingSourcesPage: React.FC = () => {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Pagination bar */}

@@ -316,6 +316,8 @@ export const IposPage: React.FC = () => {
     fetchIpos();
   }, [fetchIpos]);
 
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
+
   const handleResetFilters = () => {
     setSearchQuery('');
     setDebouncedSearch('');
@@ -323,6 +325,7 @@ export const IposPage: React.FC = () => {
     setStatusFilter('OPEN');
     setPage(1);
     setLimit(20);
+    setShowMobileSearch(false);
     preservedIpoFilters = {
       status: 'OPEN',
       segment: 'ALL',
@@ -366,10 +369,108 @@ export const IposPage: React.FC = () => {
 
       {/* Main Table Card - No 'Market Directory' title or capture subtitle */}
       <Card>
-        <CardContent className="p-6 space-y-5">
-          <div ref={menuContainerRef} className="space-y-5">
-          {/* Controls Row: Search + Modern Segment Selector */}
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <CardContent className="p-4 md:p-6 space-y-4 md:space-y-5">
+          <div ref={menuContainerRef} className="space-y-4 md:space-y-5">
+          {/* Mobile Compact Toolbar */}
+          <div className="md:hidden space-y-3">
+            {/* Row 1: Segment Switcher + Search Icon Button */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center p-0.5 bg-slate-100/90 rounded-lg border border-slate-200/80 shadow-xs overflow-x-auto no-scrollbar">
+                {[
+                  { value: 'ALL', label: 'All' },
+                  { value: 'MAIN_BOARD', label: 'Mainboard' },
+                  { value: 'SME', label: 'SME' },
+                ].map((seg) => {
+                  const isSelected = segmentFilter === seg.value;
+                  return (
+                    <button
+                      key={seg.value}
+                      type="button"
+                      onClick={() => {
+                        setSegmentFilter(seg.value as any);
+                        setPage(1);
+                      }}
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md whitespace-nowrap shrink-0 transition-all duration-150 ${
+                        isSelected
+                          ? 'bg-white text-[#0e4b3e] shadow-xs border border-emerald-100 font-bold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {seg.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowMobileSearch((prev) => !prev)}
+                aria-label="Toggle search"
+                className={`p-2.5 rounded-xl border shrink-0 transition-colors ${
+                  showMobileSearch || searchQuery
+                    ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(showMobileSearch || searchQuery) && (
+              <div className="relative">
+                <Input
+                  placeholder="Search by company or symbol"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  prefixIcon={<Search className="w-4 h-4 text-slate-400" />}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setShowMobileSearch(false);
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Row 2: All Statuses in a Single Compact Horizontal Row */}
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              {[
+                { value: 'OPEN', label: 'Open' },
+                { value: 'UPCOMING', label: 'Upcoming' },
+                { value: 'CLOSED', label: 'Closed' },
+                { value: 'ALLOTTED', label: 'Allotted' },
+                { value: 'LISTED', label: 'Listed' },
+              ].map((opt) => {
+                const isSelected = statusFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(opt.value);
+                      setPage(1);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border whitespace-nowrap shrink-0 transition-colors ${
+                      isSelected
+                        ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Controls Row: Search + Modern Segment Selector (Desktop) */}
+          <div className="hidden md:flex md:flex-row md:items-end justify-between gap-4">
             {/* Search Input */}
             <div className="w-full md:max-w-md">
               <Input
@@ -413,8 +514,8 @@ export const IposPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Status Filter Tabs (NO 'All' option, default is 'Open') */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          {/* Status Filter Tabs (Desktop) */}
+          <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
             <SegmentedControl
               value={statusFilter}
               onChange={(v) => {
@@ -442,8 +543,202 @@ export const IposPage: React.FC = () => {
             )}
           </div>
 
-          {/* IPO Data Table */}
-          <div className="overflow-x-auto rounded-lg border border-slate-200 min-h-[380px]">
+          {/* Mobile Card List (Single-Column Full Width) */}
+          <div className="md:hidden space-y-3">
+            {loading ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                <div className="flex flex-col items-center gap-2 text-slate-500 text-xs">
+                  <Loader2 className="w-5 h-5 animate-spin text-[#0e4b3e]" />
+                  <span>Loading IPOs...</span>
+                </div>
+              </div>
+            ) : ipos.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                <div className="flex flex-col items-center gap-2 text-slate-400">
+                  <Search className="w-7 h-7 stroke-1.5" />
+                  <p className="text-sm font-medium text-slate-600">No IPOs found</p>
+                  <p className="text-xs text-slate-400">
+                    {searchQuery || segmentFilter !== 'ALL'
+                      ? 'Try adjusting your search or filter criteria.'
+                      : 'No issues currently available under this status.'}
+                  </p>
+                  {(searchQuery || segmentFilter !== 'ALL' || statusFilter !== 'OPEN') && (
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="mt-1 text-xs font-semibold text-[#0e4b3e] hover:underline"
+                    >
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              ipos.map((ipo) => {
+                const minInvestment = (ipo.maxPrice || 0) * (ipo.lotSize || 1);
+                const segmentLabel =
+                  ipo.ipoType?.code === 'MAIN_BOARD'
+                    ? 'Mainboard'
+                    : ipo.ipoType?.code === 'SME'
+                    ? 'SME'
+                    : ipo.ipoType?.displayName || '';
+                const isUpcomingOpenClosed =
+                  statusFilter === 'UPCOMING' ||
+                  statusFilter === 'OPEN' ||
+                  statusFilter === 'CLOSED';
+                const canApply = ipo.status?.code === 'OPEN' || statusFilter === 'OPEN';
+                const canCheckAllotment =
+                  ipo.status?.code === 'ALLOTTED' ||
+                  ipo.status?.code === 'LISTED' ||
+                  statusFilter === 'ALLOTTED' ||
+                  statusFilter === 'LISTED';
+
+                const gmpVal =
+                  ipo.gmpPrice !== null && ipo.gmpPrice !== undefined
+                    ? Number(ipo.gmpPrice)
+                    : null;
+                const gmpPct =
+                  ipo.gmpPercentage !== null && ipo.gmpPercentage !== undefined
+                    ? Number(ipo.gmpPercentage)
+                    : null;
+                const isGmpPositive =
+                  (gmpPct !== null && gmpPct > 0) || (gmpVal !== null && gmpVal > 0);
+                const isGmpNegative =
+                  (gmpPct !== null && gmpPct < 0) || (gmpVal !== null && gmpVal < 0);
+                const isMenuOpen = activeMenuId === ipo.id;
+
+                return (
+                  <div
+                    key={ipo.id}
+                    className="relative w-full h-[112px] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs flex flex-col justify-between"
+                  >
+                    {/* Header: Company Name + Segment + 3-dot Menu */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex items-center gap-2">
+                        <Link
+                          to={`/ipos/${ipo.id}`}
+                          state={{ from: `${location.pathname}${location.search}` }}
+                          className="text-sm font-semibold text-slate-900 hover:text-[#0e4b3e] truncate"
+                        >
+                          {ipo.companyName}
+                        </Link>
+                        {segmentFilter === 'ALL' && segmentLabel && (
+                          <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                            {segmentLabel}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="relative shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveMenuId((prev) => (prev === ipo.id ? null : ipo.id));
+                          }}
+                          aria-label={`Actions for ${ipo.companyName}`}
+                          className={`p-1 rounded-lg border transition-colors inline-flex items-center justify-center ${
+                            isMenuOpen
+                              ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                              : 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          <MoreVertical className="w-4 h-4" />
+                        </button>
+
+                        {isMenuOpen && (
+                          <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1 z-40 text-left divide-y divide-slate-100">
+                            <div className="py-0.5">
+                              <Link
+                                to={`/ipos/${ipo.id}`}
+                                state={{ from: `${location.pathname}${location.search}` }}
+                                onClick={() => setActiveMenuId(null)}
+                                className="flex items-center px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                <Eye className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                                <span>View Details</span>
+                              </Link>
+                            </div>
+                            {canApply && (
+                              <div className="py-0.5">
+                                <Link
+                                  to={`/applications/new?ipo=${ipo.id}`}
+                                  onClick={() => setActiveMenuId(null)}
+                                  className="flex items-center px-3 py-2 text-xs font-semibold text-[#0e4b3e] hover:bg-emerald-50/60"
+                                >
+                                  <FileText className="w-3.5 h-3.5 mr-2 text-[#0e4b3e]" />
+                                  <span>Apply</span>
+                                </Link>
+                              </div>
+                            )}
+                            {canCheckAllotment && (
+                              <div className="py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAllotmentModalIpo(ipo);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="w-full flex items-center px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50/60 text-left"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-emerald-600" />
+                                  <span>Check Allotment</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Middle row: Price · Lot · Min investment (no unnecessary titles) */}
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-800 truncate">
+                        ₹{ipo.minPrice}–{ipo.maxPrice} · {(ipo.lotSize || 0).toLocaleString('en-IN')} sh
+                      </span>
+                      <span className="shrink-0 font-semibold text-slate-900">
+                        {formatCurrency(minInvestment)}
+                      </span>
+                    </div>
+
+                    {/* Bottom row: Issue window + Allotment/List date + Optional GMP/List */}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <span className="truncate">
+                        {formatShortDate(ipo.openDate)}–{formatShortDate(ipo.closeDate)} ·{' '}
+                        {isUpcomingOpenClosed
+                          ? `Allot ${formatShortDate(ipo.allotmentDate)}`
+                          : `List ${formatShortDate(ipo.listingDate)}`}
+                      </span>
+                      {ENABLE_IPO_PREMIUM_DATA && (
+                        <span
+                          className={`shrink-0 font-semibold ${
+                            statusFilter === 'LISTED'
+                              ? 'text-slate-800'
+                              : isGmpPositive
+                              ? 'text-emerald-700'
+                              : isGmpNegative
+                              ? 'text-red-600'
+                              : 'text-slate-700'
+                          }`}
+                        >
+                          {statusFilter === 'LISTED'
+                            ? ipo.listingPrice !== null && ipo.listingPrice !== undefined
+                              ? `List ₹${Number(ipo.listingPrice)}`
+                              : '—'
+                            : gmpVal !== null
+                            ? `GMP ₹${gmpVal}${gmpPct !== null ? ` (${gmpPct > 0 ? '+' : ''}${gmpPct.toFixed(0)}%)` : ''}`
+                            : '—'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* IPO Data Table (Desktop) */}
+          <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200 min-h-[380px]">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>

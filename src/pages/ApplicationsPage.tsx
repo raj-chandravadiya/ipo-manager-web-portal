@@ -11,6 +11,7 @@ import {
   Loader2,
   RefreshCw,
   Clock,
+  CheckCircle2,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
@@ -61,6 +62,7 @@ export const ApplicationsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [ipoFilter, setIpoFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
 
   useEffect(() => {
     const param = (searchParams.get('status') || '').toUpperCase();
@@ -399,24 +401,136 @@ export const ApplicationsPage: React.FC = () => {
       <PageHeader
         title="Applications"
         description="Follow every bid from funding through allotment, refund and settlement."
+        className="flex-row items-start sm:items-center justify-between gap-3"
         actions={
           <Button
             variant="primary"
             size="md"
             onClick={() => navigate('/applications/new')}
-            className="gap-1.5"
+            aria-label="New Applications"
+            className="gap-1.5 w-10 h-10 p-0 md:w-auto md:h-auto md:px-4 md:py-2 justify-center shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>New Applications</span>
+            <span className="hidden md:inline">New Applications</span>
           </Button>
         }
       />
 
       {/* Main Application Register Card */}
       <Card>
-        <CardContent className="space-y-4">
-          {/* Controls Row: Search + IPO selector */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <CardContent className="p-4 md:p-6 space-y-4">
+          {/* Mobile Compact Toolbar */}
+          <div className="md:hidden space-y-3">
+            {/* Row 1: IPO Selector + Recheck All (when available) + Search Button */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex-1 min-w-0">
+                <Select
+                  value={ipoFilter}
+                  onChange={(e) => setIpoFilter(e.target.value)}
+                  options={[
+                    { value: 'ALL', label: 'All IPOs' },
+                    ...ipos.map((i) => ({ value: i.id.toString(), label: i.companyName })),
+                  ]}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {canCheckAllotmentColumn && !loading && filteredApps.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCheckAllAllotments()}
+                    disabled={
+                      loading ||
+                      isBulkCheckingAllotment ||
+                      recheckableAllotmentApps.length === 0
+                    }
+                    title="Recheck all allotments"
+                    aria-label="Recheck all allotments"
+                    className="p-2.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-[#0e4b3e] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <RefreshCw
+                      className={`w-4 h-4 ${
+                        isBulkCheckingAllotment ? 'animate-spin text-[#0e4b3e]' : ''
+                      }`}
+                    />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowMobileSearch((prev) => !prev)}
+                  aria-label="Toggle search"
+                  className={`p-2.5 rounded-lg border transition-colors ${
+                    showMobileSearch || searchQuery
+                      ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {(showMobileSearch || searchQuery) && (
+              <div className="relative">
+                <Input
+                  placeholder="Search by IPO, holder or reference"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  prefixIcon={<Search className="w-4 h-4 text-slate-400" />}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setShowMobileSearch(false);
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Row 2: All Statuses Fitted on One Row Without Scroll (text wraps if needed) */}
+            <div className="flex items-stretch gap-1">
+              {[
+                { value: 'PENDING', label: 'Pending' },
+                { value: 'ALLOTMENT', label: 'Alloted / Not Alloted' },
+                { value: 'LISTED', label: 'Listed' },
+                { value: 'SETTLED', label: 'Settled' },
+                { value: 'CLOSED', label: 'Closed' },
+              ].map((opt) => {
+                const isSelected = statusFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(opt.value);
+                      setSearchParams(
+                        opt.value === 'PENDING' ? {} : { status: opt.value },
+                        { replace: true },
+                      );
+                      setActiveMenuId(null);
+                    }}
+                    className={`${
+                      opt.value === 'ALLOTMENT' ? 'flex-[1.5]' : 'flex-1'
+                    } min-w-0 px-1 py-1.5 text-[10.5px] leading-tight font-semibold rounded-md border text-center flex items-center justify-center transition-colors ${
+                      isSelected
+                        ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Controls Row: Search + IPO selector (Desktop) */}
+          <div className="hidden md:grid md:grid-cols-2 gap-4">
             <div>
               <Input
                 label="Search issues"
@@ -439,8 +553,8 @@ export const ApplicationsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Status Filter Tabs with Reset Button aligned on the right, matching IPO page */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          {/* Status Filter Tabs (Desktop) */}
+          <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
             <SegmentedControl
               value={statusFilter}
               onChange={(v) => {
@@ -469,12 +583,337 @@ export const ApplicationsPage: React.FC = () => {
             )}
           </div>
 
-          {/* Directory Table */}
-          <div
-            ref={menuContainerRef}
-            className="overflow-x-auto min-h-[380px] rounded-lg border border-slate-200 mt-2"
-          >
-            <table className="w-full text-xs text-left">
+          {/* Directory Listing */}
+          <div ref={menuContainerRef} className="mt-2">
+            {/* Mobile Card List (Single-Column Full Width, Fixed Height) */}
+            <div className="md:hidden space-y-3">
+              {loading ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <div className="w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+                    <span className="text-xs font-medium text-slate-500">
+                      Loading applications...
+                    </span>
+                  </div>
+                </div>
+              ) : filteredApps.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+                  <div className="flex flex-col items-center gap-2 text-slate-400">
+                    <Search className="w-7 h-7 stroke-1.5" />
+                    <p className="text-sm font-medium text-slate-600">
+                      No applications found for this status.
+                    </p>
+                    {isFiltersActive && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="mt-1 text-xs font-semibold text-[#0e4b3e] hover:underline"
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                filteredApps.map((app) => {
+                  const sharePrice =
+                    app.ipo?.maxPrice != null
+                      ? app.ipo.maxPrice
+                      : app.appliedAmount && app.sharesApplied
+                      ? app.appliedAmount / app.sharesApplied
+                      : null;
+
+                  const isChecking = Boolean(checkingAllotmentIds[app.id]);
+                  const result = allotmentResults[app.id];
+                  const savedCheck = app.allotmentCheck ?? null;
+                  const hasAllotmentRecord = Boolean(result || savedCheck);
+                  const effectiveStatus = result?.status ?? savedCheck?.status ?? null;
+                  const rowError = allotmentErrors[app.id];
+                  const allottedCount =
+                    effectiveStatus === 'ALLOTTED'
+                      ? (result?.sharesAllotted ??
+                        savedCheck?.sharesAllotted ??
+                        app.sharesAllotted ??
+                        0)
+                      : !canCheckAllotmentColumn
+                        ? (app.sharesAllotted || 0)
+                        : 0;
+                  const isRegistrarMissing =
+                    effectiveStatus === 'NOT_AVAILABLE' ||
+                    effectiveStatus === 'NOT_FOUND' ||
+                    (effectiveStatus === 'NOT_DECLARED' &&
+                      (app.ipo?.status?.code === 'ALLOTTED' ||
+                        app.ipo?.status?.code === 'LISTED'));
+
+                  const canSettle =
+                    statusFilter !== 'ALLOTMENT' &&
+                    app.status?.code !== 'ALLOTMENT' &&
+                    app.status?.code !== 'ALLOTTED' &&
+                    (app.status?.code === 'LISTED' ||
+                      app.ipo?.status?.code === 'LISTED' ||
+                      statusFilter === 'LISTED') &&
+                    app.status?.code !== 'SETTLED' &&
+                    app.settlementStatus?.code !== 'SETTLED' &&
+                    app.status?.code !== 'CLOSED' &&
+                    (app.sharesAllotted || 0) > 0 &&
+                    app.salePrice === null;
+
+                  const canClose =
+                    (app.status?.code === 'SETTLED' ||
+                      app.settlementStatus?.code === 'SETTLED' ||
+                      statusFilter === 'SETTLED') &&
+                    app.status?.code !== 'CLOSED';
+
+                  const isMenuOpen = activeMenuId === app.id;
+
+                  const statusBadge =
+                    app.status?.code === 'CLOSED'
+                      ? { label: 'Closed', cls: 'bg-purple-50 text-purple-800 border-purple-200' }
+                      : app.status?.code === 'SETTLED' || app.settlementStatus?.code === 'SETTLED'
+                      ? { label: 'Settled', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
+                      : app.status?.code === 'LISTED' || app.ipo?.status?.code === 'LISTED'
+                      ? { label: 'Listed', cls: 'bg-indigo-50 text-indigo-800 border-indigo-200' }
+                      : app.status?.code === 'ALLOTMENT' || app.status?.code === 'ALLOTTED'
+                      ? {
+                          label: (app.sharesAllotted || 0) > 0 ? 'Alloted' : 'Not Alloted',
+                          cls: 'bg-teal-50 text-teal-800 border-teal-200',
+                        }
+                      : app.status?.code === 'PARTIALLY_ALLOTTED'
+                      ? { label: 'Partial', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+                      : app.status?.code === 'NOT_ALLOTTED'
+                      ? { label: 'Not Allotted', cls: 'bg-slate-100 text-slate-600 border-slate-200' }
+                      : { label: 'Pending', cls: 'bg-sky-50 text-sky-800 border-sky-200' };
+
+                  const profitVal = app.netProfit ?? app.grossProfit ?? null;
+
+                  return (
+                    <div
+                      key={app.id}
+                      className="relative w-full h-[118px] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs flex flex-col justify-between"
+                    >
+                      {/* Top row: Company Name + Status Badge + 3-dot Action Button */}
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedApp(app)}
+                          className="min-w-0 text-sm font-semibold text-slate-900 hover:text-[#0e4b3e] truncate text-left"
+                        >
+                          {app.ipo?.companyName || '—'}
+                        </button>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusBadge.cls}`}
+                          >
+                            {statusBadge.label}
+                          </span>
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveMenuId((prev) => (prev === app.id ? null : app.id));
+                              }}
+                              aria-label={`Actions for application ${app.referenceNumber}`}
+                              className={`p-1 rounded-lg border transition-colors inline-flex items-center justify-center ${
+                                isMenuOpen
+                                  ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                                  : 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                              }`}
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+
+                            {isMenuOpen && (
+                              <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1 z-40 text-left divide-y divide-slate-100">
+                                <div className="py-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveMenuId(null);
+                                      setSelectedApp(app);
+                                    }}
+                                    className="w-full flex items-center px-3 py-2 text-xs font-medium text-slate-700 hover:bg-emerald-50/60 hover:text-[#0e4b3e]"
+                                  >
+                                    <Eye className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                                    <span>View Details</span>
+                                  </button>
+                                </div>
+
+                                {canCheckAllotmentColumn && (
+                                  <div className="py-0.5">
+                                    <button
+                                      type="button"
+                                      disabled={isChecking || isBulkCheckingAllotment}
+                                      onClick={() => {
+                                        setActiveMenuId(null);
+                                        void handleCheckSingleAllotment(
+                                          app,
+                                          hasAllotmentRecord || Boolean(rowError),
+                                        );
+                                      }}
+                                      className="w-full flex items-center px-3 py-2 text-xs font-medium text-slate-700 hover:bg-emerald-50/60 hover:text-[#0e4b3e] disabled:opacity-40"
+                                    >
+                                      <RefreshCw
+                                        className={`w-3.5 h-3.5 mr-2 text-slate-400 ${
+                                          isChecking ? 'animate-spin' : ''
+                                        }`}
+                                      />
+                                      <span>
+                                        {rowError
+                                          ? 'Retry Allotment Check'
+                                          : hasAllotmentRecord
+                                          ? 'Recheck Allotment'
+                                          : 'Check Allotment'}
+                                      </span>
+                                    </button>
+                                    {isRegistrarMissing && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setActiveMenuId(null);
+                                          setManualAllotmentApp(app);
+                                        }}
+                                        className="w-full flex items-center px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50/70"
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-amber-600" />
+                                        <span>Add Manual Allotment</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+
+                                {canSettle && (
+                                  <div className="py-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveMenuId(null);
+                                        setSettlingApp(app);
+                                      }}
+                                      className="w-full flex items-center px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50/60"
+                                    >
+                                      <TrendingUp className="w-3.5 h-3.5 mr-2 text-emerald-600" />
+                                      <span>Settle Application</span>
+                                    </button>
+                                  </div>
+                                )}
+
+                                {canClose && (
+                                  <div className="py-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveMenuId(null);
+                                        setClosingApp(app);
+                                      }}
+                                      className="w-full flex items-center px-3 py-2 text-xs font-semibold text-purple-800 hover:bg-purple-50/70"
+                                    >
+                                      <Archive className="w-3.5 h-3.5 mr-2 text-purple-600" />
+                                      <span>Close Application</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Middle row: Demat Holder & Funding Source (no titles) */}
+                      <div className="text-xs text-slate-600 truncate">
+                        <span className="font-medium text-slate-800">
+                          {app.dematAccount?.holderName || '—'}
+                        </span>
+                        {app.fundingSource?.displayLabel && (
+                          <span> · {app.fundingSource.displayLabel}</span>
+                        )}
+                      </div>
+
+                      {/* Bottom row: Lots/Shares/Price + Allotment / Profit Value */}
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate text-slate-700 font-medium">
+                          {app.lotsApplied} {app.lotsApplied === 1 ? 'Lot' : 'Lots'} (
+                          {app.sharesApplied} sh)
+                          {sharePrice != null ? ` · ${formatINR(sharePrice)}` : ''}
+                        </span>
+
+                        <div className="shrink-0">
+                          {showAllottedShares ? (
+                            isChecking ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0e4b3e]">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <span>Checking</span>
+                              </span>
+                            ) : rowError ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckSingleAllotment(app, true)}
+                                disabled={isChecking || isBulkCheckingAllotment}
+                                className="px-2.5 py-1 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[11px] font-semibold text-rose-700 disabled:opacity-40 transition-colors"
+                              >
+                                Retry
+                              </button>
+                            ) : canCheckAllotmentColumn && !hasAllotmentRecord ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckSingleAllotment(app)}
+                                disabled={isChecking || isBulkCheckingAllotment}
+                                className="px-2.5 py-1 rounded-md bg-[#0e4b3e] hover:bg-[#0b3b31] text-[11px] font-semibold text-white disabled:opacity-40 transition-colors"
+                              >
+                                Check Allotment
+                              </button>
+                            ) : effectiveStatus === 'ALLOTTED' || allottedCount > 0 ? (
+                              <span className="font-semibold text-emerald-700">
+                                {allottedCount} Shares Alloted
+                              </span>
+                            ) : isRegistrarMissing ? (
+                              <button
+                                type="button"
+                                onClick={() => setManualAllotmentApp(app)}
+                                disabled={isChecking || isBulkCheckingAllotment}
+                                className="px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[11px] font-semibold text-amber-800 disabled:opacity-40 transition-colors"
+                              >
+                                Manual Allotment
+                              </button>
+                            ) : effectiveStatus === 'NOT_DECLARED' ? (
+                              <span className="text-[11px] font-medium text-amber-700">
+                                Not declared
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-rose-600">
+                                Not Alloted
+                              </span>
+                            )
+                          ) : (showNetProfit || showRealizedProfit) && profitVal != null ? (
+                            <span
+                              className={`font-semibold ${
+                                profitVal >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                              }`}
+                            >
+                              {profitVal >= 0 ? '+' : ''}
+                              {formatINR(profitVal)}
+                            </span>
+                          ) : showSellPrice && app.salePrice != null ? (
+                            <span className="font-semibold text-slate-800">
+                              {formatINR(app.salePrice)}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">
+                              {app.category?.displayName || app.category?.code || 'Retail'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Directory Table */}
+            <div className="hidden md:block overflow-x-auto min-h-[380px] rounded-lg border border-slate-200">
+              <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 whitespace-nowrap">
                 <tr>
                   <th className="py-3 px-4">IPO</th>
@@ -1052,6 +1491,7 @@ export const ApplicationsPage: React.FC = () => {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Pagination bar */}
