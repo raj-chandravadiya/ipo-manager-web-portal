@@ -17,10 +17,11 @@ import {
 import type { Application, IPO } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 import { formatINR } from '@/utils/formatters';
 
 interface CheckAllotmentModalProps {
-  ipo: Pick<IPO, 'id' | 'companyName' | 'registrar' | 'registrarUrl'> | null;
+  ipo: Pick<IPO, 'id' | 'companyName' | 'status' | 'registrar' | 'registrarUrl'> | null;
   isOpen: boolean;
   onClose: () => void;
   onChecked?: () => void;
@@ -39,6 +40,7 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
   const [resultsByAppId, setResultsByAppId] = useState<Record<number, AllotmentCheckResult>>({});
   const [errorsByAppId, setErrorsByAppId] = useState<Record<number, string>>({});
   const [isBulkChecking, setIsBulkChecking] = useState(false);
+  const [manualAllotmentApp, setManualAllotmentApp] = useState<Application | null>(null);
 
   useEffect(() => {
     if (!isOpen || !ipo?.id) {
@@ -163,6 +165,12 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
   const handleCheckRow = async (app: Application, force = false) => {
     const res = await checkSingleRow(app, force);
     if (res && (res.status === 'ALLOTTED' || res.status === 'NOT_ALLOTTED')) {
+      if (ipo?.id) {
+        const refreshed = await applicationApi.getApplications({ ipoId: ipo.id, limit: 100 }).catch(() => null);
+        if (refreshed?.success && refreshed.data?.applications) {
+          setApplications(refreshed.data.applications);
+        }
+      }
       onChecked?.();
     }
   };
@@ -176,6 +184,12 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
     try {
       for (const app of targets) {
         await checkSingleRow(app, true);
+      }
+      if (ipo?.id) {
+        const refreshed = await applicationApi.getApplications({ ipoId: ipo.id, limit: 100 }).catch(() => null);
+        if (refreshed?.success && refreshed.data?.applications) {
+          setApplications(refreshed.data.applications);
+        }
       }
       onChecked?.();
     } finally {
@@ -296,6 +310,16 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                           0)
                         : 0;
 
+                    const isIpoAllotmentEligible =
+                      app.ipo?.status?.code === 'ALLOTTED' ||
+                      app.ipo?.status?.code === 'LISTED' ||
+                      ipo.status?.code === 'ALLOTTED' ||
+                      ipo.status?.code === 'LISTED';
+                    const isRegistrarMissing =
+                      effectiveStatus === 'NOT_AVAILABLE' ||
+                      effectiveStatus === 'NOT_FOUND' ||
+                      (effectiveStatus === 'NOT_DECLARED' && isIpoAllotmentEligible);
+
                     return (
                       <tr key={app.id} className="hover:bg-slate-50/60 transition-colors">
                         <td className="py-3.5 px-4">
@@ -367,47 +391,34 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                                 />
                               </button>
                             </div>
+                          ) : isRegistrarMissing ? (
+                            <div className="flex items-center gap-2">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setManualAllotmentApp(app)}
+                                disabled={isChecking || isBulkChecking}
+                              >
+                                Allotment not found. Add manual
+                              </Button>
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckRow(app, true)}
+                                disabled={isChecking || isBulkChecking}
+                                title="Force recheck allotment"
+                                aria-label="Force recheck allotment"
+                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                />
+                              </button>
+                            </div>
                           ) : effectiveStatus === 'NOT_DECLARED' ? (
                             <div className="flex items-center gap-2">
                               <Badge variant="amber" size="sm">
                                 <Clock className="w-3 h-3 mr-1" />
                                 Not Declared
-                              </Badge>
-                              <button
-                                type="button"
-                                onClick={() => void handleCheckRow(app, true)}
-                                disabled={isChecking || isBulkChecking}
-                                title="Force recheck allotment"
-                                aria-label="Force recheck allotment"
-                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
-                              >
-                                <RefreshCw
-                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
-                                />
-                              </button>
-                            </div>
-                          ) : effectiveStatus === 'NOT_AVAILABLE' ? (
-                            <div className="flex items-center gap-2">
-                              <Badge variant="slate" size="sm">
-                                Not Available
-                              </Badge>
-                              <button
-                                type="button"
-                                onClick={() => void handleCheckRow(app, true)}
-                                disabled={isChecking || isBulkChecking}
-                                title="Force recheck allotment"
-                                aria-label="Force recheck allotment"
-                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
-                              >
-                                <RefreshCw
-                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
-                                />
-                              </button>
-                            </div>
-                          ) : effectiveStatus === 'NOT_FOUND' ? (
-                            <div className="flex items-center gap-2">
-                              <Badge variant="slate" size="sm">
-                                Not Found
                               </Badge>
                               <button
                                 type="button"
@@ -456,6 +467,33 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
           </Button>
         </div>
       </div>
+
+      <ManualAllotmentModal
+        isOpen={manualAllotmentApp !== null}
+        application={manualAllotmentApp}
+        onClose={() => setManualAllotmentApp(null)}
+        onSuccess={async (updatedApp) => {
+          if (updatedApp) {
+            setResultsByAppId((prev) => {
+              const next = { ...prev };
+              delete next[updatedApp.id];
+              return next;
+            });
+            setErrorsByAppId((prev) => {
+              const next = { ...prev };
+              delete next[updatedApp.id];
+              return next;
+            });
+          }
+          if (ipo?.id) {
+            const refreshed = await applicationApi.getApplications({ ipoId: ipo.id, limit: 100 }).catch(() => null);
+            if (refreshed?.success && refreshed.data?.applications) {
+              setApplications(refreshed.data.applications);
+            }
+          }
+          onChecked?.();
+        }}
+      />
     </div>
   );
 };

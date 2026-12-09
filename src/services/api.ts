@@ -553,6 +553,11 @@ export interface BulkCreateApplicationPayload {
   applications: BulkCreateApplicationItem[];
 }
 
+export interface RecordAllotmentPayload {
+  statusCode?: 'ALLOTMENT' | 'ALLOTTED' | 'PARTIALLY_ALLOTTED' | 'NOT_ALLOTTED';
+  sharesAllotted?: number;
+}
+
 export const applicationApi = {
   getFormInitData: (): Promise<ApiResponse<FormInitData>> => {
     return api.get('/applications/form-init') as unknown as Promise<ApiResponse<FormInitData>>;
@@ -568,6 +573,9 @@ export const applicationApi = {
   },
   bulkCreateApplications: (payload: BulkCreateApplicationPayload): Promise<ApiResponse<any>> => {
     return api.post('/applications/bulk', payload) as unknown as Promise<ApiResponse<any>>;
+  },
+  recordAllotment: (id: number, payload: RecordAllotmentPayload): Promise<ApiResponse<Application>> => {
+    return api.post(`/applications/${id}/allotment`, payload) as unknown as Promise<ApiResponse<Application>>;
   },
   settleApplication: (id: number, payload: SettleApplicationPayload): Promise<ApiResponse<any>> => {
     return api.post(`/applications/${id}/settle`, payload) as unknown as Promise<ApiResponse<any>>;

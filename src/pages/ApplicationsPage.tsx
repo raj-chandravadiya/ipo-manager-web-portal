@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Search,
@@ -33,11 +33,26 @@ import { Toast } from '@/components/ui/Toast';
 import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
 import { SettleApplicationModal } from '@/components/applications/SettleApplicationModal';
 import { CloseApplicationModal } from '@/components/applications/CloseApplicationModal';
+import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 import { formatINR, formatDate } from '@/utils/formatters';
+
+const VALID_APPLICATION_STATUS_TABS = new Set([
+  'PENDING',
+  'ALLOTMENT',
+  'LISTED',
+  'SETTLED',
+  'CLOSED',
+]);
 
 export const ApplicationsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { ipos, refreshApplications } = useData();
+
+  const initialStatusParam = (searchParams.get('status') || '').toUpperCase();
+  const initialStatus = VALID_APPLICATION_STATUS_TABS.has(initialStatusParam)
+    ? initialStatusParam
+    : 'PENDING';
 
   const [applications, setApplications] = useState<Application[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -45,7 +60,14 @@ export const ApplicationsPage: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [ipoFilter, setIpoFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState<string>('PENDING');
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
+
+  useEffect(() => {
+    const param = (searchParams.get('status') || '').toUpperCase();
+    if (VALID_APPLICATION_STATUS_TABS.has(param) && param !== statusFilter) {
+      setStatusFilter(param);
+    }
+  }, [searchParams]);
 
   // Selected Application for "View Details" Modal
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
@@ -55,6 +77,9 @@ export const ApplicationsPage: React.FC = () => {
 
   // Application for "Close Application" Confirmation Modal
   const [closingApp, setClosingApp] = useState<Application | null>(null);
+
+  // Application for "Add Manual Allotment" Modal
+  const [manualAllotmentApp, setManualAllotmentApp] = useState<Application | null>(null);
 
   // Toast feedback state
   const [toast, setToast] = useState<{
@@ -131,16 +156,6 @@ export const ApplicationsPage: React.FC = () => {
       }
     },
     [],
-  );
-
-  const handleCheckSingleAllotment = useCallback(
-    async (app: Application, force = false) => {
-      const result = await checkSingleApplicationAllotment(app, force);
-      if (result && (result.status === 'ALLOTTED' || result.status === 'NOT_ALLOTTED')) {
-        void refreshApplications();
-      }
-    },
-    [checkSingleApplicationAllotment, refreshApplications],
   );
 
   const refreshStaleCmpForApps = useCallback(async (apps: Application[]) => {
@@ -232,6 +247,31 @@ export const ApplicationsPage: React.FC = () => {
     }
   }, [refreshStaleCmpForApps]);
 
+  const handleCheckSingleAllotment = useCallback(
+    async (app: Application, force = false) => {
+      const result = await checkSingleApplicationAllotment(app, force);
+      if (result && (result.status === 'ALLOTTED' || result.status === 'NOT_ALLOTTED')) {
+        void refreshApplications();
+        void fetchApplicationsByStatus(statusFilter, ipoFilter);
+        if (app.ipo?.status?.code === 'LISTED') {
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title:
+              result.status === 'ALLOTTED'
+                ? 'Application Moved to Listed'
+                : 'Application Moved to Closed',
+            message:
+              result.status === 'ALLOTTED'
+                ? `Allotted ${result.sharesAllotted} shares. Application transitioned to Listed.`
+                : '0 shares allotted on a listed IPO. Application transitioned to Closed.',
+          });
+        }
+      }
+    },
+    [checkSingleApplicationAllotment, refreshApplications, fetchApplicationsByStatus, statusFilter, ipoFilter],
+  );
+
   // Trigger API call on mount and whenever statusFilter or ipoFilter changes
   useEffect(() => {
     fetchApplicationsByStatus(statusFilter, ipoFilter);
@@ -260,6 +300,7 @@ export const ApplicationsPage: React.FC = () => {
     setSearchQuery('');
     setIpoFilter('ALL');
     setStatusFilter('PENDING');
+    setSearchParams({}, { replace: true });
     setActiveMenuId(null);
   };
 
@@ -300,6 +341,7 @@ export const ApplicationsPage: React.FC = () => {
         checkedCount++;
       }
       void refreshApplications();
+      void fetchApplicationsByStatus(statusFilter, ipoFilter);
       setToast({
         isOpen: true,
         variant: 'success',
@@ -403,6 +445,7 @@ export const ApplicationsPage: React.FC = () => {
               value={statusFilter}
               onChange={(v) => {
                 setStatusFilter(v);
+                setSearchParams(v === 'PENDING' ? {} : { status: v }, { replace: true });
                 setActiveMenuId(null);
               }}
               options={[
@@ -661,60 +704,48 @@ export const ApplicationsPage: React.FC = () => {
                                 );
                               }
 
+                              const isRegistrarMissing =
+                                effectiveStatus === 'NOT_AVAILABLE' ||
+                                effectiveStatus === 'NOT_FOUND' ||
+                                (effectiveStatus === 'NOT_DECLARED' &&
+                                  (app.ipo?.status?.code === 'ALLOTTED' ||
+                                    app.ipo?.status?.code === 'LISTED'));
+
+                              if (isRegistrarMissing) {
+                                return (
+                                  <div className="flex items-center gap-2">
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() => setManualAllotmentApp(app)}
+                                      disabled={isChecking || isBulkCheckingAllotment}
+                                    >
+                                      Allotment not found. Add manual
+                                    </Button>
+                                    {canRecheckRow && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCheckSingleAllotment(app, true)}
+                                        disabled={isChecking || isBulkCheckingAllotment}
+                                        title="Force recheck allotment"
+                                        aria-label="Force recheck allotment"
+                                        className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                                      >
+                                        <RefreshCw
+                                          className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                        />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              }
+
                               if (effectiveStatus === 'NOT_DECLARED') {
                                 return (
                                   <div className="flex items-center gap-2">
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
                                       <Clock className="w-3 h-3" />
                                       Not Declared
-                                    </span>
-                                    {canRecheckRow && (
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleCheckSingleAllotment(app, true)}
-                                        disabled={isChecking || isBulkCheckingAllotment}
-                                        title="Force recheck allotment"
-                                        aria-label="Force recheck allotment"
-                                        className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
-                                      >
-                                        <RefreshCw
-                                          className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
-                                        />
-                                      </button>
-                                    )}
-                                  </div>
-                                );
-                              }
-
-                              if (effectiveStatus === 'NOT_AVAILABLE') {
-                                return (
-                                  <div className="flex items-center gap-2">
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                      Not Available
-                                    </span>
-                                    {canRecheckRow && (
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleCheckSingleAllotment(app, true)}
-                                        disabled={isChecking || isBulkCheckingAllotment}
-                                        title="Force recheck allotment"
-                                        aria-label="Force recheck allotment"
-                                        className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
-                                      >
-                                        <RefreshCw
-                                          className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
-                                        />
-                                      </button>
-                                    )}
-                                  </div>
-                                );
-                              }
-
-                              if (effectiveStatus === 'NOT_FOUND') {
-                                return (
-                                  <div className="flex items-center gap-2">
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                      Not Found
                                     </span>
                                     {canRecheckRow && (
                                       <button
@@ -1094,6 +1125,41 @@ export const ApplicationsPage: React.FC = () => {
             variant: 'success',
             title: 'Application Closed',
             message: 'Application has been successfully closed and marked as archived.',
+          });
+          fetchApplicationsByStatus(statusFilter, ipoFilter);
+          refreshApplications();
+        }}
+      />
+
+      {/* Manual Allotment Entry Modal */}
+      <ManualAllotmentModal
+        isOpen={manualAllotmentApp !== null}
+        application={manualAllotmentApp}
+        onClose={() => setManualAllotmentApp(null)}
+        onSuccess={(updatedApp) => {
+          if (updatedApp?.id) {
+            setAllotmentResults((prev) => {
+              const next = { ...prev };
+              delete next[updatedApp.id];
+              return next;
+            });
+            setAllotmentErrors((prev) => {
+              const next = { ...prev };
+              delete next[updatedApp.id];
+              return next;
+            });
+          }
+          const newStatusCode = updatedApp?.status?.code;
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Allotment Saved',
+            message:
+              newStatusCode === 'LISTED'
+                ? 'Allotted shares saved and application moved to Listed.'
+                : newStatusCode === 'CLOSED'
+                ? '0 allotted shares saved and application moved to Closed.'
+                : 'Allotted shares saved successfully.',
           });
           fetchApplicationsByStatus(statusFilter, ipoFilter);
           refreshApplications();

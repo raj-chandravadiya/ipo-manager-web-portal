@@ -270,6 +270,7 @@ export const NewApplicationPage: React.FC = () => {
     setSuccessMsg(null);
 
     const succeededRowIds = new Set<string>();
+    const createdStatuses = new Set<string>();
     const rowErrors: Record<string, string> = {};
     let succeededCount = 0;
     let failedCount = 0;
@@ -294,6 +295,9 @@ export const NewApplicationPage: React.FC = () => {
 
       if (res.success) {
         succeededRowIds.add(row.id);
+        if (res.data?.status?.code) {
+          createdStatuses.add(res.data.status.code);
+        }
         succeededCount++;
       } else {
         failedCount++;
@@ -336,6 +340,15 @@ export const NewApplicationPage: React.FC = () => {
       setIsSubmitting(false);
     } else {
       // All succeeded!
+      const targetTab =
+        createdStatuses.size === 1
+          ? Array.from(createdStatuses)[0]
+          : createdStatuses.has('ALLOTMENT')
+          ? 'ALLOTMENT'
+          : createdStatuses.has('LISTED')
+          ? 'LISTED'
+          : 'PENDING';
+
       setApplicationRows([]);
       setSuccessMsg(
         `Successfully submitted all ${succeededCount} application${
@@ -343,7 +356,7 @@ export const NewApplicationPage: React.FC = () => {
         }!`
       );
       setTimeout(() => {
-        navigate('/applications');
+        navigate(`/applications${targetTab && targetTab !== 'PENDING' ? `?status=${targetTab}` : ''}`);
       }, 1200);
     }
   };

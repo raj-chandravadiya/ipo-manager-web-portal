@@ -529,54 +529,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     statusCode: ApplicationStatusCode,
     sharesAllotted?: number
   ) => {
-    setApplications((prev) =>
-      prev.map((app) => {
-        if (app.id === applicationId) {
-          const shares =
-            statusCode === 'ALLOTTED'
-              ? (sharesAllotted !== undefined ? sharesAllotted : app.sharesApplied)
-              : statusCode === 'PARTIALLY_ALLOTTED'
-              ? (sharesAllotted || Math.floor(app.sharesApplied / 2))
-              : 0;
-
-          const allottedAmt = shares * app.ipo.maxPrice;
-          const refundAmt = app.appliedAmount - allottedAmt;
-          const refundStat =
-            refundAmt > 0
-              ? 'PENDING'
-              : 'NOT_APPLICABLE';
-
-          const statusDisplay =
-            statusCode === 'ALLOTTED'
-              ? 'Allotted'
-              : statusCode === 'PARTIALLY_ALLOTTED'
-              ? 'Partially allotted'
-              : 'Not allotted';
-
-          return {
-            ...app,
-            sharesAllotted: shares,
-            allottedAmount: allottedAmt,
-            refundAmount: refundAmt,
-            status: { code: statusCode, displayName: statusDisplay },
-            refundStatus: {
-              code: refundStat,
-              displayName: refundAmt > 0 ? `₹${(refundAmt / 1000).toFixed(0)}k pending` : 'None due',
-            },
-            history: [
-              {
-                timestamp: new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' IST',
-                title: 'Allotment recorded',
-                description: `${shares} shares allotted (${statusDisplay})`,
-              },
-              ...(app.history || []),
-            ],
-          };
-        }
-        return app;
-      })
-    );
-    return { success: true };
+    try {
+      const apiStatusCode =
+        statusCode === 'ALLOTTED' ||
+        statusCode === 'PARTIALLY_ALLOTTED' ||
+        statusCode === 'NOT_ALLOTTED' ||
+        statusCode === 'ALLOTMENT'
+          ? statusCode
+          : sharesAllotted !== undefined && sharesAllotted <= 0
+          ? 'NOT_ALLOTTED'
+          : 'ALLOTTED';
+      const apiRes = await applicationApi.recordAllotment(applicationId, {
+        statusCode: apiStatusCode,
+        sharesAllotted,
+      });
+      if (apiRes && apiRes.success) {
+        await refreshApplications();
+        return { success: true };
+      }
+      return { success: false, error: apiRes?.message || 'Failed to record allotment' };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Failed to record allotment' };
+    }
   };
 
   const batchRecordAllotment = async (

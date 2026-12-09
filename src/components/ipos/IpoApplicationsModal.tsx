@@ -20,6 +20,7 @@ import {
 import type { Application, IPO } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 import { formatINR } from '@/utils/formatters';
 
 interface IpoApplicationsModalProps {
@@ -46,6 +47,7 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
   const [checkResults, setCheckResults] = useState<Record<number, AllotmentCheckResult>>({});
   const [checkErrors, setCheckErrors] = useState<Record<number, string>>({});
   const [isBulkChecking, setIsBulkChecking] = useState(false);
+  const [manualAllotmentApp, setManualAllotmentApp] = useState<Application | null>(null);
 
   useEffect(() => {
     if (!isOpen || !ipo?.id) return;
@@ -172,6 +174,10 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
   const handleCheckAllotment = async (app: Application, force = false) => {
     const res = await checkSingleRow(app, force);
     if (res && (res.status === 'ALLOTTED' || res.status === 'NOT_ALLOTTED')) {
+      const refreshed = await applicationApi.getApplications({ ipoId: ipo.id, limit: 100 }).catch(() => null);
+      if (refreshed?.success && refreshed.data?.applications) {
+        setApplications(refreshed.data.applications);
+      }
       onApplicationUpdated?.();
     }
   };
@@ -185,6 +191,10 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
     try {
       for (const app of targets) {
         await checkSingleRow(app, true);
+      }
+      const refreshed = await applicationApi.getApplications({ ipoId: ipo.id, limit: 100 }).catch(() => null);
+      if (refreshed?.success && refreshed.data?.applications) {
+        setApplications(refreshed.data.applications);
       }
       onApplicationUpdated?.();
     } finally {
@@ -447,14 +457,22 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                                   <XCircle className="w-3 h-3 mr-1" />
                                   0 shares · Not Allotted
                                 </Badge>
+                              ) : checkResult.status === 'NOT_AVAILABLE' ||
+                                checkResult.status === 'NOT_FOUND' ||
+                                (checkResult.status === 'NOT_DECLARED' &&
+                                  isAllotmentCheckEligible) ? (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => setManualAllotmentApp(app)}
+                                  disabled={isChecking || isBulkChecking}
+                                >
+                                  Allotment not found. Add manual
+                                </Button>
                               ) : checkResult.status === 'NOT_DECLARED' ? (
                                 <Badge variant="amber" size="sm">
                                   <Clock className="w-3 h-3 mr-1" />
                                   Not Declared
-                                </Badge>
-                              ) : checkResult.status === 'NOT_AVAILABLE' ? (
-                                <Badge variant="slate" size="sm">
-                                  Not Available
                                 </Badge>
                               ) : checkResult.status === 'ALLOTTED' ? (
                                 <Badge variant="green" size="sm">
@@ -557,6 +575,25 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
           </Button>
         </div>
       </div>
+
+      <ManualAllotmentModal
+        isOpen={manualAllotmentApp !== null}
+        application={manualAllotmentApp}
+        onClose={() => setManualAllotmentApp(null)}
+        onSuccess={(updatedApp) => {
+          if (updatedApp) {
+            setApplications((prev) =>
+              prev.map((row) => (row.id === updatedApp.id ? updatedApp : row)),
+            );
+            setCheckResults((prev) => {
+              const next = { ...prev };
+              delete next[updatedApp.id];
+              return next;
+            });
+          }
+          onApplicationUpdated?.();
+        }}
+      />
     </div>
   );
 };
