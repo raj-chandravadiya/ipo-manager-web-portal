@@ -18,6 +18,7 @@ import {
   mockDashboardSummary,
 } from '@/services/mockData';
 import { ipoApi, dematAccountApi, fundingSourceApi, applicationApi } from '@/services/api';
+import { useAuth } from './AuthContext';
 
 interface DataContextType {
   ipos: IPO[];
@@ -120,7 +121,7 @@ interface DataContextType {
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
 export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Pure in-memory datasets - zero localStorage, cookies, or browser persistence
+  const { isAuthenticated } = useAuth();
   const [ipos, setIpos] = useState<IPO[]>(mockIPOs);
   const [dematAccounts, setDematAccounts] = useState<DematAccount[]>(mockDematAccounts);
   const [fundingSources, setFundingSources] = useState<FundingSource[]>(mockFundingSources);
@@ -176,10 +177,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   React.useEffect(() => {
     refreshIpos();
-    refreshDematAccounts();
-    refreshFundingSources();
-    refreshApplications();
-  }, [refreshIpos, refreshDematAccounts, refreshFundingSources, refreshApplications]);
+    if (isAuthenticated) {
+      refreshDematAccounts();
+      refreshFundingSources();
+      refreshApplications();
+    }
+  }, [isAuthenticated, refreshIpos, refreshDematAccounts, refreshFundingSources, refreshApplications]);
 
   const summary: DashboardSummary = React.useMemo(() => {
     const statusCounts = {

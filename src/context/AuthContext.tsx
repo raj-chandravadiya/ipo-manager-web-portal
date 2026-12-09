@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { User, Role } from '@/types';
 import {
   authApi,
+  AUTH_USER_STORAGE_KEY,
   setAuthToken,
   getAuthToken,
   registerUnauthorizedHandler,
@@ -58,37 +59,46 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const readStoredUser = (): User | null => {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(AUTH_USER_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as User;
+  } catch {
+    return null;
+  }
+};
+
+const writeStoredUser = (nextUser: User | null): void => {
+  try {
+    if (typeof window === 'undefined') return;
+    if (nextUser) {
+      window.localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(nextUser));
+    } else {
+      window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    }
+  } catch {
+    // Storage access disabled or sandboxed
+  }
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Pure in-memory state: NO localStorage, cookies, or browser persistence tools
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const initialToken = getAuthToken();
+  const [user, setUser] = useState<User | null>(() => (initialToken ? readStoredUser() : null));
+  const [token, setToken] = useState<string | null>(() => initialToken);
   const [sessionExpired, setSessionExpired] = useState(false);
 
   // In-flight guard to prevent duplicate concurrent calls
   const isRefreshingRef = useRef(false);
 
-  // Clear any existing legacy browser storage immediately on initial load
-  useEffect(() => {
-    try {
-      localStorage.clear();
-      sessionStorage.clear();
-    } catch {
-      // Storage access disabled or sandboxed
-    }
-  }, []);
-
   const logout = useCallback((isExpired = false) => {
     setUser(null);
     setToken(null);
     setAuthToken(null);
+    writeStoredUser(null);
     if (isExpired) {
       setSessionExpired(true);
-    }
-    try {
-      localStorage.clear();
-      sessionStorage.clear();
-    } catch {
-      // Ignore
     }
   }, []);
 
@@ -128,6 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               : new Date().toISOString(),
         };
         setUser(freshUser);
+        writeStoredUser(freshUser);
         return freshUser;
       }
       return null;
@@ -138,6 +149,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isRefreshingRef.current = false;
     }
   }, []);
+
+  // Validate stored token on initial mount so expired/revoked tokens are cleared cleanly
+  useEffect(() => {
+    if (!token) return;
+    void refreshProfile().catch(() => {
+      // 401 is handled by registerUnauthorizedHandler; ignore transient network errors
+    });
+  }, [token, refreshProfile]);
 
   /**
    * Authenticate existing user via backend /api/v1/auth/login
@@ -168,8 +187,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const authToken = response.data.token;
 
-        // Store purely in memory
         setUser(loggedInUser);
+        writeStoredUser(loggedInUser);
         setToken(authToken);
         setAuthToken(authToken);
         setSessionExpired(false);
@@ -239,8 +258,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const authToken = response.data.token;
 
-        // Store purely in memory
         setUser(registeredUser);
+        writeStoredUser(registeredUser);
         setToken(authToken);
         setAuthToken(authToken);
         setSessionExpired(false);
@@ -309,6 +328,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         setUser(updatedUser);
+        writeStoredUser(updatedUser);
         return { success: true, user: updatedUser };
       }
 

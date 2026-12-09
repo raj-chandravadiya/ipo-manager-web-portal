@@ -21,6 +21,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Alert } from '@/components/ui/Alert';
 import { formatINR } from '@/utils/formatters';
 
@@ -104,10 +105,20 @@ export const NewApplicationPage: React.FC = () => {
           { id: 4, code: 'SHAREHOLDER', displayName: 'Shareholder' },
         ];
 
-  const iposList: FormInitIpo[] =
-    formInit?.ipos && formInit.ipos.length > 0
-      ? formInit.ipos
-      : (contextIpos as unknown as FormInitIpo[]);
+  const iposList: FormInitIpo[] = useMemo(() => {
+    const raw =
+      formInit?.ipos && formInit.ipos.length > 0
+        ? formInit.ipos
+        : (contextIpos as unknown as FormInitIpo[]);
+
+    return raw
+      .filter((i) => (i.status?.code || '').toUpperCase() !== 'UPCOMING')
+      .sort((a, b) => {
+        const dateCompare = (b.openDate || '').localeCompare(a.openDate || '');
+        if (dateCompare !== 0) return dateCompare;
+        return Number(b.id) - Number(a.id);
+      });
+  }, [formInit?.ipos, contextIpos]);
 
   // 2. Selected IPO - DEFAULT VALUE MUST NOT BE SELECTED (Requirement 1)
   const urlIpoParam = searchParams.get('ipo');
@@ -417,22 +428,24 @@ export const NewApplicationPage: React.FC = () => {
         {/* ========================================================================= */}
         {/* 2. TOP CARD: SELECT IPO & ISSUE STATS                                     */}
         {/* ========================================================================= */}
-        <Card className="border-slate-200 shadow-xs bg-white">
+        <Card className="border-slate-200 shadow-xs bg-white overflow-visible">
           <CardContent className="p-4 sm:p-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              {/* Left: Select IPO Dropdown (NOT SELECTED BY DEFAULT) */}
+              {/* Left: Searchable IPO Dropdown (all non-UPCOMING IPOs sorted Open Date DESC) */}
               <div className="flex-1 max-w-lg">
-                <Select
+                <SearchableSelect
                   label="SELECT IPO"
-                  value={selectedIpoId.toString()}
-                  onChange={(e) => setSelectedIpoId(Number(e.target.value))}
-                  options={[
-                    { value: '0', label: 'Select IPO' },
-                    ...iposList.map((i) => ({
-                      value: i.id.toString(),
-                      label: i.companyName,
-                    })),
-                  ]}
+                  value={selectedIpoId > 0 ? selectedIpoId.toString() : ''}
+                  onChange={(val) => setSelectedIpoId(Number(val) || 0)}
+                  placeholder="Select IPO"
+                  searchPlaceholder="Search IPO..."
+                  emptyText="No matching IPOs found"
+                  options={iposList.map((i) => ({
+                    value: i.id.toString(),
+                    label: i.companyName,
+                    badge: i.status?.displayName || i.status?.code,
+                    searchText: `${i.companyName} ${i.symbol || ''} ${i.status?.displayName || ''} ${i.openDate || ''}`,
+                  }))}
                 />
               </div>
 

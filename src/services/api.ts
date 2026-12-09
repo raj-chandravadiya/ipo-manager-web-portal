@@ -59,14 +59,35 @@ export interface AuthResponseData {
 }
 
 // ============================================================================
-// IN-MEMORY TOKEN MANAGEMENT (NO LOCALSTORAGE / COOKIES)
-// Zero tokens or credentials stored in browser persistent storage.
+// SESSION TOKEN MANAGEMENT (Persisted in localStorage; no refresh token)
 // ============================================================================
-let inMemoryToken: string | null = null;
+export const AUTH_TOKEN_STORAGE_KEY = 'ipo_manager_auth_token';
+export const AUTH_USER_STORAGE_KEY = 'ipo_manager_auth_user';
+
+const readInitialToken = (): string | null => {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) : null;
+  } catch {
+    return null;
+  }
+};
+
+let inMemoryToken: string | null = readInitialToken();
 let onUnauthorizedCallback: (() => void) | null = null;
 
 export const setAuthToken = (token: string | null) => {
   inMemoryToken = token;
+  try {
+    if (typeof window !== 'undefined') {
+      if (token) {
+        window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // Ignore storage access errors cleanly
+  }
 };
 
 export const getAuthToken = (): string | null => {
@@ -507,6 +528,8 @@ export interface FormInitIpo {
   maxPrice: number;
   lotSize: number;
   minInvestment: number;
+  openDate?: string | null;
+  closeDate?: string | null;
   status: {
     code: string;
     displayName: string;
