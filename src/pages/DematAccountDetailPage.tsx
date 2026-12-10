@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, ArrowRight, Copy, Check, Loader2 } from 'lucide-react';
-import { dematAccountApi, type DematAccountDetailData } from '@/services/api';
+import { applicationApi, dematAccountApi, type DematAccountDetailData } from '@/services/api';
+import type { Application } from '@/types';
 import { useData } from '@/context/DataContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
+import { Badge, getApplicationStatusVariant } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
 import { Toast } from '@/components/ui/Toast';
+import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
 
 export const DematAccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -19,6 +21,8 @@ export const DematAccountDetailPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
+  const [selectedApp, setSelectedApp] = useState<Application | null>(null);
+  const [loadingAppId, setLoadingAppId] = useState<number | null>(null);
 
   const [panCopied, setPanCopied] = useState(false);
   const [mobileCopied, setMobileCopied] = useState(false);
@@ -96,6 +100,33 @@ export const DematAccountDetailPage: React.FC = () => {
     }
   };
 
+  const handleOpenApplication = async (applicationId: number) => {
+    if (loadingAppId !== null) return;
+    setLoadingAppId(applicationId);
+    try {
+      const res = await applicationApi.getApplicationById(applicationId);
+      if (res?.success && res.data) {
+        setSelectedApp(res.data);
+      } else {
+        setToast({
+          isOpen: true,
+          variant: 'error',
+          title: 'Failed to load application',
+          message: res?.message || 'Unable to load application details.',
+        });
+      }
+    } catch (err: any) {
+      setToast({
+        isOpen: true,
+        variant: 'error',
+        title: 'Failed to load application',
+        message: err?.message || 'Unable to load application details.',
+      });
+    } finally {
+      setLoadingAppId(null);
+    }
+  };
+
   // Loading skeleton state
   if (isLoading) {
     return (
@@ -167,7 +198,7 @@ export const DematAccountDetailPage: React.FC = () => {
 
       {/* Top Header & Navigation */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
           <Link to="/demat-accounts" className="hover:text-slate-800 transition-colors font-medium">
             Demate Accounts
           </Link>
@@ -175,11 +206,12 @@ export const DematAccountDetailPage: React.FC = () => {
           <span className="text-slate-900 font-medium truncate max-w-md">{account.holderName}</span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            {/* Top title with holder name and type tag */}
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{account.holderName}</h1>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
+                {account.holderName}
+              </h1>
               <Badge
                 variant={
                   account.holderType?.code === 'OWN'
@@ -188,38 +220,131 @@ export const DematAccountDetailPage: React.FC = () => {
                     ? 'blue'
                     : 'slate'
                 }
-                size="md"
+                size="sm"
               >
                 {account.holderType?.displayName || 'Holder'}
               </Badge>
             </div>
-            {/* Added date */}
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-0.5 sm:mt-1">
               Added {formattedDate}
             </p>
           </div>
 
-          {/* Top Right Back Button */}
-          <div>
+          {/* Top Right Back Button aligned with Title Row */}
+          <div className="shrink-0">
             <Button
               variant="secondary"
               size="sm"
               onClick={() => navigate('/demat-accounts')}
-              className="flex items-center gap-1.5 shadow-2xs font-semibold"
+              className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Back to Demat Accounts</span>
+              <span className="hidden sm:inline">Back to Demat Accounts</span>
+              <span className="sm:hidden">Back</span>
             </Button>
           </div>
         </div>
       </div>
 
+      {/* Mobile Top 2x2 Spaced White Blocks (PAN, Mobile, Active Apps, Total Linked) */}
+      <div className="md:hidden grid grid-cols-2 gap-2.5">
+        {/* Block 1: PAN */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+          <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+            PAN
+          </div>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-sm font-bold font-mono text-slate-900 truncate">
+              {account.panNumber || 'Not stored'}
+            </span>
+            {account.panNumber && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(account.panNumber!);
+                  setPanCopied(true);
+                  setTimeout(() => setPanCopied(false), 1500);
+                }}
+                aria-label="Copy PAN"
+                className={`p-1 rounded shrink-0 transition-colors ${
+                  panCopied ? 'text-emerald-700 bg-emerald-50' : 'text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                {panCopied ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
+          </div>
+          <div className="text-[11px] text-slate-500 truncate">
+            {account.holderType?.code === 'THIRD_PARTY' ? 'Third party' : 'Verified PAN'}
+          </div>
+        </div>
+
+        {/* Block 2: Mobile */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+          <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+            MOBILE
+          </div>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-sm font-bold font-mono text-slate-900 truncate">
+              {account.mobileNumber || '—'}
+            </span>
+            {account.mobileNumber && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(account.mobileNumber!);
+                  setMobileCopied(true);
+                  setTimeout(() => setMobileCopied(false), 1500);
+                }}
+                aria-label="Copy Mobile"
+                className={`p-1 rounded shrink-0 transition-colors ${
+                  mobileCopied ? 'text-emerald-700 bg-emerald-50' : 'text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                {mobileCopied ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
+          </div>
+          <div className="text-[11px] text-slate-500">Contact number</div>
+        </div>
+
+        {/* Block 3: Active Applications */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+          <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+            ACTIVE APPS
+          </div>
+          <div className="text-base font-bold text-slate-900">
+            {account.activeApplicationsCount ?? 0}
+          </div>
+          <div className="text-[11px] text-slate-500">In progress</div>
+        </div>
+
+        {/* Block 4: Linked Applications */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+          <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+            TOTAL LINKED
+          </div>
+          <div className="text-base font-bold text-slate-900">
+            {account.linkedApplicationsCount ?? 0}
+          </div>
+          <div className="text-[11px] text-slate-500">All time bids</div>
+        </div>
+      </div>
+
       {/* 2-Column Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Account Details & Linked Investment Records */}
-        <div className="lg:col-span-8 space-y-6">
-          {/* Account Details View Card */}
-          <Card>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+        {/* Left Column: Account Details (Desktop) & Linked Investment Records */}
+        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
+          {/* Account Details View Card (Desktop Only) */}
+          <Card className="hidden md:block">
             <CardContent className="p-6 md:p-8 space-y-6">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 className="text-base font-bold text-slate-900">Account Details</h3>
@@ -332,17 +457,59 @@ export const DematAccountDetailPage: React.FC = () => {
 
           {/* Linked Investment Records Card */}
           <Card>
-            <CardContent className="p-6 space-y-4">
+            <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-semibold text-slate-900">Linked investment records</h3>
+                <h3 className="text-sm sm:text-base font-semibold text-slate-900">Linked investment records</h3>
                 <span className="text-xs text-slate-500 font-medium">
                   {account.linkedApplicationsCount ?? 0}{' '}
                   {account.linkedApplicationsCount === 1 ? 'record' : 'records'}
                 </span>
               </div>
 
-              {/* Table with IPO name, funding source, category, lots, Allotment, IPO status */}
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
+              {/* Mobile Compact Grouped List */}
+              <div className="md:hidden">
+                {displayedApps.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-400 border border-slate-200 rounded-lg">
+                    No investment records linked to this account yet.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                    {displayedApps.map((app) => {
+                      const appStatusCode = app.applicationStatusCode || app.allotmentStatusCode;
+                      const appStatusLabel = app.applicationStatus || app.ipoStatus;
+
+                      return (
+                        <button
+                          key={app.id}
+                          type="button"
+                          onClick={() => void handleOpenApplication(app.id)}
+                          disabled={loadingAppId === app.id}
+                          className="w-full text-left px-3.5 py-2.5 space-y-1 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer disabled:opacity-70"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 truncate">
+                              <span className="truncate">{app.ipoName}</span>
+                              {loadingAppId === app.id && (
+                                <Loader2 className="w-3 h-3 animate-spin text-[#0e4b3e] shrink-0" />
+                              )}
+                            </span>
+                            <Badge variant={getApplicationStatusVariant(appStatusCode)} size="sm">
+                              {appStatusLabel}
+                            </Badge>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {app.fundingSource} · {app.category} · {app.lots}{' '}
+                            {app.lots === 1 ? 'lot' : 'lots'}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Table (Desktop) */}
+              <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
@@ -350,83 +517,61 @@ export const DematAccountDetailPage: React.FC = () => {
                       <th className="py-2.5 px-4">Funding Source</th>
                       <th className="py-2.5 px-4">Category</th>
                       <th className="py-2.5 px-4">Lots</th>
-                      <th className="py-2.5 px-4">Allotment</th>
-                      <th className="py-2.5 px-4 text-right">IPO Status</th>
+                      <th className="py-2.5 px-4 text-right">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
                     {displayedApps.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-400">
+                        <td colSpan={5} className="py-8 text-center text-slate-400">
                           No investment records linked to this account yet.
                         </td>
                       </tr>
                     ) : (
-                      displayedApps.map((app) => (
-                        <tr key={app.id} className="hover:bg-slate-50/60 transition-colors">
-                          {/* 1. IPO Name */}
-                          <td className="py-3 px-4 font-semibold text-slate-900">
-                            <Link
-                              to={`/ipos/${app.ipoId}`}
-                              className="hover:text-[#0e4b3e] transition-colors"
-                            >
-                              {app.ipoName}
-                            </Link>
-                          </td>
+                      displayedApps.map((app) => {
+                        const appStatusCode = app.applicationStatusCode || app.allotmentStatusCode;
+                        const appStatusLabel = app.applicationStatus || app.ipoStatus;
 
-                          {/* 2. Funding Source */}
-                          <td className="py-3 px-4 text-slate-600">
-                            {app.fundingSource}
-                          </td>
+                        return (
+                          <tr
+                            key={app.id}
+                            onClick={() => void handleOpenApplication(app.id)}
+                            className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                          >
+                            {/* 1. IPO Name */}
+                            <td className="py-3 px-4 font-semibold text-slate-900">
+                              <span className="inline-flex items-center gap-1.5 hover:text-[#0e4b3e] transition-colors">
+                                <span>{app.ipoName}</span>
+                                {loadingAppId === app.id && (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0e4b3e] shrink-0" />
+                                )}
+                              </span>
+                            </td>
 
-                          {/* 3. Category */}
-                          <td className="py-3 px-4 text-slate-700">
-                            {app.category}
-                          </td>
+                            {/* 2. Funding Source */}
+                            <td className="py-3 px-4 text-slate-600">
+                              {app.fundingSource}
+                            </td>
 
-                          {/* 4. Lots */}
-                          <td className="py-3 px-4 text-slate-700 font-medium">
-                            {app.lots} {app.lots === 1 ? 'lot' : 'lots'}
-                          </td>
+                            {/* 3. Category */}
+                            <td className="py-3 px-4 text-slate-700">
+                              {app.category}
+                            </td>
 
-                          {/* 5. Allotment Status (Pre-calculated by BE) */}
-                          <td className="py-3 px-4">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
-                                app.allotmentStatusCode === 'ALLOTTED'
-                                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/60'
-                                  : app.allotmentStatusCode === 'PARTIALLY_ALLOTTED'
-                                  ? 'bg-amber-50 text-amber-800 border border-amber-200/60'
-                                  : app.allotmentStatusCode === 'NOT_ALLOTTED' ||
-                                    app.allotmentStatusCode === 'NOT_FOUND' ||
-                                    app.allotmentStatusCode === 'NOT_AVAILABLE'
-                                  ? 'bg-slate-100 text-slate-600 border border-slate-200'
-                                  : 'bg-blue-50 text-blue-700 border border-blue-200/60'
-                              }`}
-                            >
-                              {app.allotmentStatus}
-                            </span>
-                          </td>
+                            {/* 4. Lots */}
+                            <td className="py-3 px-4 text-slate-700 font-medium">
+                              {app.lots} {app.lots === 1 ? 'lot' : 'lots'}
+                            </td>
 
-                          {/* 6. IPO Status */}
-                          <td className="py-3 px-4 text-right">
-                            <Badge
-                              variant={
-                                app.ipoStatusCode === 'LISTED'
-                                  ? 'slate'
-                                  : app.ipoStatusCode === 'OPEN'
-                                  ? 'green'
-                                  : app.ipoStatusCode === 'CLOSED'
-                                  ? 'amber'
-                                  : 'blue'
-                              }
-                              size="sm"
-                            >
-                              {app.ipoStatus}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))
+                            {/* 5. Application Status */}
+                            <td className="py-3 px-4 text-right">
+                              <Badge variant={getApplicationStatusVariant(appStatusCode)} size="sm">
+                                {appStatusLabel}
+                              </Badge>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -449,9 +594,9 @@ export const DematAccountDetailPage: React.FC = () => {
         </div>
 
         {/* Right Column: Record Summary & Deletion Protection */}
-        <div className="lg:col-span-4 space-y-6">
-          {/* Record Summary Card */}
-          <Card>
+        <div className="lg:col-span-4 space-y-4 sm:space-y-6">
+          {/* Record Summary Card (Desktop Only - shown in 2x2 mobile grid above) */}
+          <Card className="hidden md:block">
             <CardContent className="p-6 space-y-4">
               <h3 className="text-sm font-semibold text-slate-900">Record summary</h3>
 
@@ -487,7 +632,7 @@ export const DematAccountDetailPage: React.FC = () => {
 
           {/* Delete Account Card */}
           <Card>
-            <CardContent className="p-6 space-y-4">
+            <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
               <h3 className="text-sm font-semibold text-slate-900">Delete account</h3>
 
               {account.isDeletionBlocked ? (
@@ -540,11 +685,11 @@ export const DematAccountDetailPage: React.FC = () => {
       {/* Delete Confirmation Modal (Yes / No) */}
       {showDeleteModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
           onClick={() => !isDeleting && setShowDeleteModal(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in zoom-in-95 duration-150"
+            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -561,13 +706,14 @@ export const DematAccountDetailPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => setShowDeleteModal(false)}
                 disabled={isDeleting}
+                className="w-full sm:w-auto"
               >
                 No, Cancel
               </Button>
@@ -577,7 +723,7 @@ export const DematAccountDetailPage: React.FC = () => {
                 size="sm"
                 onClick={handleConfirmDelete}
                 isLoading={isDeleting}
-                className="bg-red-600 hover:bg-red-700 text-white font-semibold"
+                className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white font-semibold"
               >
                 Yes, Delete
               </Button>
@@ -585,6 +731,13 @@ export const DematAccountDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Application Detail Modal */}
+      <ApplicationDetailModal
+        application={selectedApp}
+        isOpen={Boolean(selectedApp)}
+        onClose={() => setSelectedApp(null)}
+      />
     </div>
   );
 };

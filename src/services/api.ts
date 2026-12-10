@@ -355,11 +355,14 @@ export interface LinkedApplicationItem {
   referenceNumber: string;
   ipoId: number;
   ipoName: string;
+  dematHolderName?: string;
   fundingSource: string;
   category: string;
   lots: number;
   sharesApplied: number;
   sharesAllotted: number;
+  applicationStatus?: string;
+  applicationStatusCode?: string;
   allotmentStatus: string;
   allotmentStatusCode: string;
   ipoStatus: string;

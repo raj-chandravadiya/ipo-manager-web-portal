@@ -51,7 +51,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenMobile }) => {
     : 'RK';
 
   return (
-    <header className="h-14 sm:h-16 bg-white border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between flex-shrink-0 z-10">
+    <header className="sticky top-0 md:static h-14 sm:h-16 bg-white border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between flex-shrink-0 z-30">
       <div className="flex items-center gap-3">
         <button
           onClick={onOpenMobile}

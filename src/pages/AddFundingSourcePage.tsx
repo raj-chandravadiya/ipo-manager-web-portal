@@ -246,7 +246,7 @@ export const AddFundingSourcePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Upper-right Pop-up Toast */}
       <Toast
         isOpen={toast.isOpen}
@@ -259,48 +259,51 @@ export const AddFundingSourcePage: React.FC = () => {
 
       {/* Top Header & Breadcrumb */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-          <Link to="/funding-sources" className="hover:text-slate-800 transition-colors">
-            Funding Source
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+          <Link to="/funding-sources" className="hover:text-slate-800 transition-colors font-medium">
+            Funding Sources
           </Link>
           <span>/</span>
-          <span className="text-slate-700 font-medium">Add funding source</span>
+          <span className="text-slate-900 font-medium">Add funding source</span>
         </div>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <PageHeader
-            title="Add funding source"
-            description="Connect an investor identity to a reusable bidding payment reference."
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => navigate('/funding-sources')}
-            className="flex items-center gap-1.5 self-start sm:self-center font-semibold"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Funding Sources</span>
-          </Button>
-        </div>
+
+        <PageHeader
+          title="Add funding source"
+          description="Connect an investor identity to a reusable bidding payment reference."
+          className="flex-row items-start sm:items-center justify-between gap-3"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate('/funding-sources')}
+              className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3 shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">Back to Funding Sources</span>
+              <span className="sm:hidden">Back</span>
+            </Button>
+          }
+        />
       </div>
 
       {/* Main 2-Column Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Column: Compact Form */}
         <div className="lg:col-span-8">
           <Card>
-            <CardContent className="p-6 md:p-7 space-y-5">
-              <div>
+            <CardContent className="p-4 sm:p-6 md:p-7 space-y-4 sm:space-y-5">
+              <div className="hidden sm:block">
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
                   Investor and payment details
                 </h3>
               </div>
 
-              {/* Investor type selector (compact) */}
+              {/* Investor type selector */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-700">
                   Investor type <span className="text-rose-500">*</span>
                 </label>
-                <div className="grid grid-cols-2 gap-2 bg-slate-50 p-1 rounded-lg border border-slate-200">
+                <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/80 shadow-xs">
                   {(
                     [
                       { code: 'EXISTING_INVESTOR', label: 'Existing investor' },
@@ -316,10 +319,10 @@ export const AddFundingSourcePage: React.FC = () => {
                           setInvestorType(opt.code);
                           setTouched({});
                         }}
-                        className={`py-1.5 px-3 text-xs font-medium rounded-md transition-all text-center ${
+                        className={`py-2 sm:py-1.5 px-3 text-xs font-semibold rounded-lg transition-all text-center ${
                           isActive
-                            ? 'bg-[#e8f5ee] text-[#0e4b3e] border border-[#0e4b3e] shadow-2xs font-semibold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                            ? 'bg-white text-[#0e4b3e] border border-emerald-100 shadow-xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
                         }`}
                       >
                         {opt.label}
@@ -350,7 +353,7 @@ export const AddFundingSourcePage: React.FC = () => {
                         },
                         ...ownedDematHolders.map((d) => ({
                           value: d.id.toString(),
-                          label: d.holderName, // Strictly holderName only, no tags
+                          label: d.holderName,
                         })),
                       ]}
                       error={
@@ -359,43 +362,41 @@ export const AddFundingSourcePage: React.FC = () => {
                           : undefined
                       }
                     />
-                    <p className="text-[11px] text-slate-500 mt-1">
+                    <p className="hidden sm:block text-[11px] text-slate-500 mt-1">
                       Select a Demat account associated with your profile.
                     </p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <Input
-                        label="Investor name *"
-                        value={customInvestorName}
-                        onChange={(e) => setCustomInvestorName(e.target.value)}
-                        onBlur={() => setTouched((p) => ({ ...p, investorName: true }))}
-                        placeholder="Enter investor name"
-                        error={
-                          touched.investorName && !isNameValid
-                            ? 'Investor name must be at least 2 characters'
-                            : undefined
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Input
-                        label="Mobile number *"
-                        value={customMobileNumber}
-                        maxLength={10}
-                        onChange={(e) =>
-                          setCustomMobileNumber(e.target.value.replace(/\D/g, ''))
-                        }
-                        onBlur={() => setTouched((p) => ({ ...p, mobileNumber: true }))}
-                        placeholder="Enter 10-digit mobile number"
-                        error={
-                          touched.mobileNumber && !isMobileValid
-                            ? 'Enter a valid 10-digit Indian mobile number'
-                            : undefined
-                        }
-                      />
-                    </div>
+                    <Input
+                      label="Investor name *"
+                      value={customInvestorName}
+                      onChange={(e) => setCustomInvestorName(e.target.value)}
+                      onBlur={() => setTouched((p) => ({ ...p, investorName: true }))}
+                      placeholder="Enter investor name"
+                      error={
+                        touched.investorName && !isNameValid
+                          ? 'Investor name must be at least 2 characters'
+                          : undefined
+                      }
+                    />
+                    <Input
+                      label="Mobile number *"
+                      type="tel"
+                      inputMode="tel"
+                      value={customMobileNumber}
+                      maxLength={10}
+                      onChange={(e) =>
+                        setCustomMobileNumber(e.target.value.replace(/\D/g, ''))
+                      }
+                      onBlur={() => setTouched((p) => ({ ...p, mobileNumber: true }))}
+                      placeholder="10-digit mobile number"
+                      error={
+                        touched.mobileNumber && !isMobileValid
+                          ? 'Enter a valid 10-digit Indian mobile number'
+                          : undefined
+                      }
+                    />
                   </div>
                 )}
 
@@ -434,7 +435,7 @@ export const AddFundingSourcePage: React.FC = () => {
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Payment method <span className="text-rose-500">*</span>
                     </label>
-                    <div className="grid grid-cols-2 gap-2 bg-slate-50 p-1 rounded-lg border border-slate-200 h-[42px] items-center">
+                    <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/80 shadow-xs h-[42px] items-center">
                       {(
                         [
                           { code: 'UPI', label: 'UPI' },
@@ -450,10 +451,10 @@ export const AddFundingSourcePage: React.FC = () => {
                               setFundingMethod(opt.code);
                               setTouched((p) => ({ ...p, upiId: false, accountLastFour: false }));
                             }}
-                            className={`py-1 px-2.5 text-xs font-medium rounded transition-all text-center ${
+                            className={`py-1.5 px-2.5 text-xs font-semibold rounded-lg transition-all text-center ${
                               isActive
-                                ? 'bg-[#e8f5ee] text-[#0e4b3e] border border-[#0e4b3e] font-semibold shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                                ? 'bg-white text-[#0e4b3e] border border-emerald-100 font-bold shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
                             }`}
                           >
                             {opt.label}
@@ -469,13 +470,15 @@ export const AddFundingSourcePage: React.FC = () => {
                   <div>
                     <Input
                       label="Account last four digits *"
+                      type="text"
+                      inputMode="numeric"
                       value={accountLastFour}
                       maxLength={4}
                       onChange={(e) =>
                         setAccountLastFour(e.target.value.replace(/\D/g, ''))
                       }
                       onBlur={() => setTouched((p) => ({ ...p, accountLastFour: true }))}
-                      placeholder="Enter last 4 digits (e.g. 1234)"
+                      placeholder="Last 4 digits (e.g. 1234)"
                       error={
                         touched.accountLastFour && !isLastFourValid
                           ? 'Must be exactly 4 numeric digits'
@@ -483,7 +486,7 @@ export const AddFundingSourcePage: React.FC = () => {
                       }
                       className="font-mono"
                     />
-                    <p className="text-[11px] text-slate-500 mt-1">
+                    <p className="hidden sm:block text-[11px] text-slate-500 mt-1">
                       Enter the last 4 digits of the bank account used for ASBA application block.
                     </p>
                   </div>
@@ -491,10 +494,12 @@ export const AddFundingSourcePage: React.FC = () => {
                   <div>
                     <Input
                       label="UPI ID *"
+                      autoCapitalize="none"
+                      autoCorrect="off"
                       value={upiId}
                       onChange={(e) => setUpiId(e.target.value.trim().toLowerCase())}
                       onBlur={() => setTouched((p) => ({ ...p, upiId: true }))}
-                      placeholder="Enter UPI ID (e.g. name@bank)"
+                      placeholder="e.g. name@bank"
                       error={
                         touched.upiId && !isUpiValid
                           ? 'Enter a valid UPI ID (e.g. username@bank)'
@@ -502,29 +507,43 @@ export const AddFundingSourcePage: React.FC = () => {
                       }
                       className="font-mono"
                     />
-                    <p className="text-[11px] text-slate-500 mt-1">
+                    <p className="hidden sm:block text-[11px] text-slate-500 mt-1">
                       Enter your Virtual Payment Address (VPA) registered with the investor's bank.
                     </p>
                   </div>
                 )}
 
+                {/* Mobile Inline Label Preview Bar */}
+                <div className="lg:hidden bg-[#f0f9f5] border border-emerald-200/80 rounded-xl px-3.5 py-2.5 space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
+                    <span>Label preview</span>
+                    <span className="font-medium normal-case text-slate-500">
+                      {fundingMethod === 'UPI' ? 'UPI' : 'Net Banking'}
+                    </span>
+                  </div>
+                  <div className="text-xs font-mono font-semibold text-emerald-900 break-all">
+                    {generatedLabel}
+                  </div>
+                </div>
+
                 {/* Form Action Buttons */}
-                <div className="flex items-center gap-3 pt-3 border-t border-slate-100">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:gap-3 pt-3 border-t border-slate-100">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => navigate('/funding-sources')}
+                    className="w-full sm:w-auto sm:order-2"
+                  >
+                    Cancel
+                  </Button>
                   <Button
                     type="submit"
                     variant="primary"
                     disabled={!canSubmit}
                     isLoading={isSubmitting}
-                    className="min-w-[150px]"
+                    className="w-full sm:w-auto sm:min-w-[150px] sm:order-1"
                   >
                     Add funding source
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => navigate('/funding-sources')}
-                  >
-                    Cancel
                   </Button>
                 </div>
               </form>
@@ -532,8 +551,8 @@ export const AddFundingSourcePage: React.FC = () => {
           </Card>
         </div>
 
-        {/* Right Column: Generated label preview (Privacy by design removed) */}
-        <div className="lg:col-span-4">
+        {/* Right Column: Generated label preview (Desktop) */}
+        <div className="hidden lg:block lg:col-span-4">
           <Card className="bg-[#f0f9f5] border-emerald-200/90 shadow-xs">
             <CardContent className="p-6 space-y-4">
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">

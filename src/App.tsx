@@ -14,7 +14,6 @@ import { IposPage } from '@/pages/IposPage';
 import { IpoDetailPage } from '@/pages/IpoDetailPage';
 import { ApplicationsPage } from '@/pages/ApplicationsPage';
 import { NewApplicationPage } from '@/pages/NewApplicationPage';
-import { BulkApplicationsPage } from '@/pages/BulkApplicationsPage';
 import { ApplicationDetailPage } from '@/pages/ApplicationDetailPage';
 import { VerifyAllotmentPage } from '@/pages/VerifyAllotmentPage';
 import { RecordSalePage } from '@/pages/RecordSalePage';
@@ -57,7 +56,6 @@ export const App: React.FC = () => {
               {/* Applications */}
               <Route path="/applications" element={<ApplicationsPage />} />
               <Route path="/applications/new" element={<NewApplicationPage />} />
-              <Route path="/applications/bulk" element={<BulkApplicationsPage />} />
               <Route path="/applications/allotment" element={<VerifyAllotmentPage />} />
               <Route path="/applications/:id" element={<ApplicationDetailPage />} />
               <Route path="/applications/:id/sale" element={<RecordSalePage />} />

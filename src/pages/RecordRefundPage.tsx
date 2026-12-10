@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Info, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react';
+import { Info, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useData } from '@/context/DataContext';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -45,10 +44,10 @@ export const RecordRefundPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Breadcrumb & Navigation */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
           <Link to="/applications" className="hover:text-slate-800 transition-colors">
             Applications
           </Link>
@@ -58,18 +57,27 @@ export const RecordRefundPage: React.FC = () => {
           <span className="text-slate-900 font-medium">Record refund</span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Record refund</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              {app.ipo.companyName} · {app.dematAccount.holderName} · {app.status.displayName} · {app.referenceNumber}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">Record refund</h1>
+              <Badge variant="amber" size="sm">
+                Refund pending
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 sm:mt-1">
+              {app.ipo.companyName} · {app.dematAccount.holderName} · {app.referenceNumber}
             </p>
           </div>
-          <div>
-            <Badge variant="amber" size="md">
-              Refund pending
-            </Badge>
-          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate(`/applications/${app.id}`)}
+            className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3 shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </Button>
         </div>
       </div>
 
@@ -80,31 +88,31 @@ export const RecordRefundPage: React.FC = () => {
       )}
 
       {/* Main 2-Column Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Column: Original Bid & Confirmation Form */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
           {/* Card 1: Original Bid and Allotment */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-5">
-              <h3 className="text-base font-semibold text-slate-900">Original bid and allotment</h3>
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-5">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">Original bid and allotment</h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pb-4 border-b border-slate-100">
+              <div className="grid grid-cols-2 gap-3 sm:gap-6 pb-3.5 sm:pb-4 border-b border-slate-100">
                 <div>
-                  <div className="text-xs text-slate-500 font-medium">Applied / funded</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">
+                  <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Applied / funded</div>
+                  <div className="text-lg sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
                     {formatINR(app.appliedAmount)}
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5">
-                    {app.lotsApplied} lots · {app.sharesApplied} shares at ₹{app.ipo.maxPrice}
+                  <div className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                    {app.lotsApplied} lots · {app.sharesApplied} shares
                   </div>
                 </div>
 
                 <div>
-                  <div className="text-xs text-slate-500 font-medium">Allotted investment</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">
+                  <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Allotted</div>
+                  <div className="text-lg sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
                     {formatINR(app.allottedAmount)}
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5">
+                  <div className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
                     {app.sharesAllotted} shares at ₹{app.ipo.maxPrice}
                   </div>
                 </div>
@@ -137,12 +145,12 @@ export const RecordRefundPage: React.FC = () => {
 
           {/* Card 2: Confirm Received / Unblocked Capital */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-5">
-              <h3 className="text-base font-semibold text-slate-900">
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-5">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">
                 Confirm received / unblocked capital
               </h3>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
+              <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
                 <Input
                   label="Refund amount *"
                   type="number"
@@ -181,22 +189,23 @@ export const RecordRefundPage: React.FC = () => {
                   This records receipt; it does not initiate a refund or move money.
                 </p>
 
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:gap-3 pt-1">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => navigate(`/applications/${app.id}`)}
+                    className="w-full sm:w-auto sm:order-2"
+                  >
+                    Cancel
+                  </Button>
                   <Button
                     type="submit"
                     variant="primary"
                     disabled={!isConfirmed || refundAmount <= 0 || isSubmitting}
                     isLoading={isSubmitting}
-                    className="min-w-[170px]"
+                    className="w-full sm:w-auto sm:min-w-[170px] sm:order-1"
                   >
                     Confirm refund received
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => navigate(`/applications/${app.id}`)}
-                  >
-                    Cancel
                   </Button>
                 </div>
               </form>
@@ -205,10 +214,10 @@ export const RecordRefundPage: React.FC = () => {
         </div>
 
         {/* Right Column: Refund Preview & Other Refund States */}
-        <div className="lg:col-span-4 space-y-6">
+        <div className="lg:col-span-4 space-y-4 sm:space-y-6">
           {/* Refund Preview Card */}
           <Card className="bg-[#f0f9f5] border-emerald-200">
-            <CardContent className="p-6 space-y-4">
+            <CardContent className="p-4 sm:p-6 space-y-3.5 sm:space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">Refund preview</h3>
                 <div className="text-xs text-slate-500 mt-0.5">Capital to unblock</div>

@@ -224,6 +224,7 @@ export const DashboardPage: React.FC = () => {
       case 'Pending':
         return 'bg-amber-50 text-amber-800 border-amber-200';
       case 'Not allotted':
+        return 'bg-red-50 text-red-700 border-red-200';
       case 'Closed':
       default:
         return 'bg-slate-100 text-slate-700 border-slate-200';
@@ -231,47 +232,50 @@ export const DashboardPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 pb-8">
       {/* Top Header */}
       <PageHeader
         title="Your portfolio, at a glance"
         description="A clear view of your IPO capital and returns."
+        className="flex-row items-center justify-between gap-3"
         actions={
           <Button
             variant="primary"
             onClick={() => navigate('/applications/new')}
-            className="flex items-center gap-2"
+            aria-label="New application"
+            className="flex items-center justify-center gap-2 w-9 h-9 p-0 md:w-auto md:h-auto md:px-4 md:py-2 shrink-0"
           >
-            <span>+</span> New application
+            <span className="text-base leading-none">+</span>
+            <span className="hidden md:inline">New application</span>
           </Button>
         }
       />
 
       {/* Top Row: Block 1 (Net Realized Profit) & Block 2 (Capital Allocation) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5">
         {/* Block 1: Dark Hero Card - NET REALIZED PROFIT */}
-        <div className="lg:col-span-5 bg-[#06261f] text-white p-6 rounded-xl flex flex-col justify-between shadow-sm relative overflow-hidden border border-[#0d3f34]">
+        <div className="lg:col-span-5 bg-[#06261f] text-white p-4 sm:p-6 rounded-xl flex flex-col justify-between shadow-sm relative overflow-hidden border border-[#0d3f34]">
           {netProfitLoading ? (
-            <div className="animate-pulse space-y-4">
+            <div className="animate-pulse space-y-3 sm:space-y-4">
               <div className="h-3 w-28 bg-emerald-800/70 rounded" />
-              <div className="h-10 w-44 bg-emerald-800/70 rounded" />
+              <div className="h-9 sm:h-10 w-44 bg-emerald-800/70 rounded" />
               <div className="h-5 w-52 bg-emerald-800/70 rounded" />
-              <div className="h-16 w-full bg-emerald-900/60 rounded mt-6" />
+              <div className="h-12 sm:h-16 w-full bg-emerald-900/60 rounded mt-4 sm:mt-6" />
             </div>
           ) : (
             <>
-              <div className="relative z-10 space-y-2">
-                <div className="text-[11px] font-semibold tracking-wider text-emerald-300 uppercase">
+              <div className="relative z-10 space-y-1.5 sm:space-y-2">
+                <div className="text-[10px] sm:text-[11px] font-semibold tracking-wider text-emerald-300 uppercase">
                   NET REALIZED PROFIT
                 </div>
-                <div className="text-4xl font-extrabold tracking-tight text-white">
+                <div className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
                   {formatINR(netProfit?.netRealizedProfit ?? 0)}
                 </div>
-                <div className="flex items-center gap-2 pt-1 flex-wrap">
-                  <span className="inline-block bg-[#0e4b3e] text-emerald-300 text-xs font-bold px-2 py-0.5 rounded border border-emerald-500/30">
+                <div className="flex items-center gap-2 pt-0.5 sm:pt-1 flex-wrap">
+                  <span className="inline-block bg-[#0e4b3e] text-emerald-300 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded border border-emerald-500/30">
                     {(netProfit?.roiPercentage ?? 0).toFixed(2)}% ROI
                   </span>
-                  <span className="text-xs text-emerald-100/70">
+                  <span className="text-[11px] sm:text-xs text-emerald-100/70">
                     on{' '}
                     {formatINR(
                       (netProfit?.realizedAllottedCapital ?? 0) > 0
@@ -284,9 +288,9 @@ export const DashboardPage: React.FC = () => {
               </div>
 
               {/* Sparkline curve */}
-              <div className="relative z-10 pt-8 pb-1">
+              <div className="relative z-10 pt-4 sm:pt-8 pb-0.5 sm:pb-1">
                 <svg
-                  className="w-full h-16 overflow-visible"
+                  className="w-full h-11 sm:h-16 overflow-visible"
                   viewBox="0 0 300 60"
                   preserveAspectRatio="none"
                 >
@@ -306,7 +310,7 @@ export const DashboardPage: React.FC = () => {
                   />
                   <circle cx={sparklineSvg.endX} cy={sparklineSvg.endY} r="3.5" fill="#34d399" />
                 </svg>
-                <div className="flex items-center justify-between text-[11px] text-emerald-200/60 pt-2 font-medium">
+                <div className="flex items-center justify-between text-[11px] text-emerald-200/60 pt-1.5 sm:pt-2 font-medium">
                   <span>{netProfit?.startLabel || 'All time'}</span>
                   <span>
                     {netProfit?.endLabel
@@ -319,8 +323,78 @@ export const DashboardPage: React.FC = () => {
           )}
         </div>
 
-        {/* Block 2: Capital Allocation Card */}
-        <div className="lg:col-span-7">
+        {/* Mobile Capital Allocation: 2x2 Spaced White Blocks + Compact Refund Strip */}
+        <div className="md:hidden space-y-2.5">
+          {capitalAllocLoading ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <CardSkeleton lines={3} />
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+                  <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+                    APPLIED CAPITAL
+                  </div>
+                  <div className="text-base font-bold text-slate-900 tracking-tight truncate">
+                    {formatINR(capitalAlloc?.appliedCapital ?? 0)}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {capitalAlloc?.totalApplications ?? 0}{' '}
+                    {capitalAlloc?.totalApplications === 1 ? 'application' : 'applications'}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+                  <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+                    ACTUAL FUNDED
+                  </div>
+                  <div className="text-base font-bold text-slate-900 tracking-tight truncate">
+                    {formatINR(capitalAlloc?.actualFunded ?? 0)}
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {capitalAlloc?.fundedPercentage ?? 0}% of applied
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+                  <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+                    ALLOTTED CAPITAL
+                  </div>
+                  <div className="text-base font-bold text-slate-900 tracking-tight truncate">
+                    {formatINR(capitalAlloc?.allottedCapital ?? 0)}
+                  </div>
+                  <div className="text-[11px] text-slate-500">Allocated equity</div>
+                </div>
+
+                <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+                  <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+                    TOTAL REFUNDS
+                  </div>
+                  <div className="text-base font-bold text-slate-900 tracking-tight truncate">
+                    {formatINR(capitalAlloc?.totalRefunds ?? 0)}
+                  </div>
+                  <div className="text-[11px] text-slate-500">Unblocked amount</div>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200/90 shadow-2xs rounded-xl px-3.5 py-2.5 flex items-center justify-between text-[11px]">
+                <span className="text-slate-600 font-medium">
+                  Refunds received{' '}
+                  <span className="font-bold text-slate-900">
+                    {formatINR(capitalAlloc?.refundReceived ?? 0)}
+                  </span>
+                </span>
+                <span className="text-amber-800 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                  Pending {formatINR(capitalAlloc?.refundPending ?? 0)}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Block 2: Capital Allocation Card (Desktop / Tablet) */}
+        <div className="hidden md:block lg:col-span-7">
           <Card className="h-full flex flex-col justify-between">
             <CardContent className="p-6 space-y-5">
               <div>
@@ -392,39 +466,50 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Second Row: Block 3 (Return Waterfall) & Block 4 (Application Status) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5">
         {/* Block 3: Return Waterfall */}
         <div className="lg:col-span-7">
           <Card className="h-full">
-            <CardContent className="p-6 space-y-4">
-              <h3 className="text-base font-bold text-slate-900">Return waterfall</h3>
+            <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900">Return waterfall</h3>
+                <span className="md:hidden text-xs font-bold text-[#0e4b3e]">
+                  Net {formatINR(waterfall?.netProfit ?? 0)}
+                </span>
+              </div>
 
               {waterfallLoading ? (
                 <CardSkeleton lines={3} />
               ) : (
                 <>
-                  <div className="grid grid-cols-3 gap-4 pt-1">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-4 pt-0.5 sm:pt-1">
                     <div>
-                      <div className="text-xs text-slate-500 font-medium">Gross revenue</div>
-                      <div className="text-2xl font-bold text-slate-900 mt-1">
+                      <div className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
+                        Gross rev.
+                      </div>
+                      <div className="text-sm sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
                         {formatINR(waterfall?.grossRevenue ?? 0)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500 font-medium">Gross profit</div>
-                      <div className="text-2xl font-bold text-slate-900 mt-1">
+                      <div className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
+                        Gross profit
+                      </div>
+                      <div className="text-sm sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
                         {formatINR(waterfall?.grossProfit ?? 0)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500 font-medium">Commissions</div>
-                      <div className="text-2xl font-bold text-slate-900 mt-1">
+                      <div className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
+                        Commissions
+                      </div>
+                      <div className="text-sm sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
                         {formatINR(waterfall?.commissions ?? 0)}
                       </div>
                     </div>
                   </div>
 
-                  <div className="pt-2 text-xs text-slate-500 border-t border-slate-100">
+                  <div className="pt-2 text-[11px] sm:text-xs text-slate-500 border-t border-slate-100">
                     {formatINR(waterfall?.grossProfit ?? 0)} gross profit –{' '}
                     {formatINR(waterfall?.commissions ?? 0)} commissions ={' '}
                     <span className="font-semibold text-slate-700">
@@ -440,15 +525,20 @@ export const DashboardPage: React.FC = () => {
         {/* Block 4: Application Status */}
         <div className="lg:col-span-5">
           <Card className="h-full">
-            <CardContent className="p-6 space-y-4">
-              <h3 className="text-base font-bold text-slate-900">Application status</h3>
+            <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900">Application status</h3>
+                <span className="md:hidden text-xs font-medium text-slate-500">
+                  {totalAppsCount} total
+                </span>
+              </div>
 
               {appStatusLoading ? (
                 <CardSkeleton lines={3} />
               ) : (
                 <>
                   {/* Progress Multi-Bar */}
-                  <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+                  <div className="w-full h-2.5 sm:h-3 bg-slate-100 rounded-full overflow-hidden flex">
                     <div
                       style={{ width: pctFor(appStatus?.pending ?? 0) }}
                       className="bg-amber-400"
@@ -472,7 +562,7 @@ export const DashboardPage: React.FC = () => {
                   </div>
 
                   {/* Counts Grid */}
-                  <div className="grid grid-cols-2 gap-y-2 gap-x-4 pt-1 text-xs">
+                  <div className="grid grid-cols-2 gap-y-1.5 sm:gap-y-2 gap-x-4 pt-0.5 sm:pt-1 text-xs">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-amber-400" />
@@ -507,7 +597,7 @@ export const DashboardPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="pt-2 text-xs text-slate-400 border-t border-slate-100">
+                  <div className="hidden md:block pt-2 text-xs text-slate-400 border-t border-slate-100">
                     {totalAppsCount} {totalAppsCount === 1 ? 'application' : 'applications'} across
                     your portfolio
                   </div>
@@ -519,25 +609,72 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Third Row: Block 5 (Performance by IPO) & Block 6 (Performance by Demat Account) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5">
         {/* Block 5: Performance by IPO */}
         <div className="lg:col-span-7">
           <Card className="h-full flex flex-col justify-between">
-            <CardContent className="p-6 space-y-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Performance by IPO</h3>
-                <p className="text-xs text-slate-500">Allotted capital & realized net returns</p>
+            <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">Performance by IPO</h3>
+                  <p className="text-xs text-slate-500">Allotted capital & realized net returns</p>
+                </div>
+                <span
+                  className={`md:hidden font-bold text-xs ${
+                    ipoPortfolioTotalNet < 0 ? 'text-rose-600' : 'text-[#0e4b3e]'
+                  }`}
+                >
+                  {formatINR(ipoPortfolioTotalNet)}
+                </span>
               </div>
 
               {ipoLoading ? (
                 <CardSkeleton lines={4} />
               ) : displayedIpoRows.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">
+                <div className="py-6 sm:py-8 text-center text-xs text-slate-400">
                   No IPO performance records available yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
+                <>
+                  {/* Mobile Compact Grouped List */}
+                  <div className="md:hidden divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                    {displayedIpoRows.map((row) => (
+                      <Link
+                        key={row.ipoId}
+                        to={`/ipos/${row.ipoId}`}
+                        className="block px-3.5 py-2.5 space-y-1 active:bg-slate-50 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-900 truncate">
+                            {row.companyName}
+                          </span>
+                          <span
+                            className={`shrink-0 text-[11px] font-semibold ${
+                              row.roiPercentage < 0 ? 'text-rose-600' : 'text-emerald-700'
+                            }`}
+                          >
+                            {row.roiPercentage.toFixed(2)}% ROI
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-slate-500">
+                            Allotted {formatINR(row.allottedAmount)}
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              row.netProfit < 0 ? 'text-rose-600' : 'text-slate-900'
+                            }`}
+                          >
+                            Net {formatINR(row.netProfit)}
+                          </span>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-left text-slate-500">
                         <th className="pb-2.5 font-semibold">IPO</th>
@@ -577,6 +714,7 @@ export const DashboardPage: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
 
               <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
@@ -596,9 +734,9 @@ export const DashboardPage: React.FC = () => {
         {/* Block 6: Performance by Demat Account */}
         <div className="lg:col-span-5">
           <Card className="h-full flex flex-col justify-between">
-            <CardContent className="p-6 space-y-4">
+            <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Performance by Demat account</h3>
+                <h3 className="text-sm sm:text-base font-bold text-slate-900">Performance by Demat account</h3>
                 <p className="text-xs text-slate-500">
                   {displayedDemats.useProfitMetric
                     ? 'Net profit after commission'
@@ -609,11 +747,11 @@ export const DashboardPage: React.FC = () => {
               {dematLoading ? (
                 <CardSkeleton lines={4} />
               ) : displayedDemats.items.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">
+                <div className="py-6 sm:py-8 text-center text-xs text-slate-400">
                   No Demat account performance records yet.
                 </div>
               ) : (
-                <div className="space-y-4 pt-1">
+                <div className="space-y-3 sm:space-y-4 pt-0.5 sm:pt-1">
                   {displayedDemats.items.map((item) => {
                     const displayValue = displayedDemats.useProfitMetric
                       ? item.netProfit
@@ -662,18 +800,18 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Fourth Row: Block 7 (Recent Applications) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5">
         <div className="lg:col-span-12">
           <Card className="h-full">
-            <CardContent className="p-6 space-y-4">
+            <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Recent applications</h3>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">Recent applications</h3>
                   <p className="text-xs text-slate-500">Latest application activity and next actions</p>
                 </div>
                 <Link
                   to="/applications"
-                  className="text-xs font-semibold text-[#0e4b3e] hover:underline"
+                  className="text-xs font-semibold text-[#0e4b3e] hover:underline shrink-0"
                 >
                   View all
                 </Link>
@@ -682,12 +820,65 @@ export const DashboardPage: React.FC = () => {
               {recentLoading ? (
                 <CardSkeleton lines={4} />
               ) : recentApps.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">
+                <div className="py-6 sm:py-8 text-center text-xs text-slate-400">
                   No applications recorded yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
+                <>
+                  {/* Mobile Compact Grouped List */}
+                  <div className="md:hidden divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                    {recentApps.map((item) => (
+                      <div key={item.id} className="px-3.5 py-2.5 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenApplication(item.id)}
+                            className="text-xs font-semibold text-slate-900 hover:text-[#0e4b3e] text-left truncate"
+                          >
+                            {item.ipoName}
+                          </button>
+                          <span
+                            className={`shrink-0 inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border ${getStatusBadgeClasses(item.displayStatus)}`}
+                          >
+                            {item.displayStatus}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-slate-500 truncate">
+                            {item.holderName} · {formatINR(item.appliedAmount)}
+                          </span>
+                          {item.nextStepAction === 'CHECK_ALLOTMENT' ||
+                          item.nextStepAction === 'RECORD_SALE' ||
+                          item.nextStepAction === 'SETTLE' ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                item.nextStepAction === 'CHECK_ALLOTMENT'
+                                  ? navigate(`/ipos/${item.ipoId}`)
+                                  : void handleOpenApplication(item.id)
+                              }
+                              className="shrink-0 font-semibold text-[#0e4b3e]"
+                            >
+                              {item.nextStep} →
+                            </button>
+                          ) : item.nextStepAction === 'VIEW_IPO' ? (
+                            <Link
+                              to={`/ipos/${item.ipoId}`}
+                              className="shrink-0 font-medium text-slate-600"
+                            >
+                              {item.nextStep}
+                            </Link>
+                          ) : (
+                            <span className="shrink-0 text-slate-500">{item.nextStep}</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-left text-slate-500">
                         <th className="pb-2.5 font-semibold">IPO / holder</th>
@@ -749,6 +940,7 @@ export const DashboardPage: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </CardContent>
           </Card>

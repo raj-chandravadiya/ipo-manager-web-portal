@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Info, CheckCircle2, AlertTriangle, ArrowLeft } from 'lucide-react';
+import { Info, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useData } from '@/context/DataContext';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -59,10 +58,10 @@ export const SettlementPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Breadcrumb & Navigation */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
           <Link to="/applications" className="hover:text-slate-800 transition-colors">
             Applications
           </Link>
@@ -72,23 +71,29 @@ export const SettlementPage: React.FC = () => {
           <span className="text-slate-900 font-medium">Settlement</span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Settle investor application
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              {app.ipo.companyName} · {app.referenceNumber} · Historical post-sale scenario
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">
+                Settle investor application
+              </h1>
+              <Badge variant={isAlreadySettled ? 'green' : 'amber'} size="sm">
+                {isAlreadySettled ? 'Settled' : 'Settlement pending'}
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 sm:mt-1">
+              {app.ipo.companyName} · {app.referenceNumber} · Post-sale settlement
             </p>
           </div>
-          <div>
-            <Badge
-              variant={isAlreadySettled ? 'green' : 'amber'}
-              size="md"
-            >
-              {isAlreadySettled ? 'Settled' : 'Settlement pending'}
-            </Badge>
-          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate(`/applications/${app.id}`)}
+            className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3 shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </Button>
         </div>
       </div>
 
@@ -99,13 +104,13 @@ export const SettlementPage: React.FC = () => {
       )}
 
       {/* Main 2-Column Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Column: Relationship & Financial Breakdown */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
           {/* Card 1: Investor and Account Relationship */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-4">
-              <h3 className="text-base font-semibold text-slate-900">
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-3 sm:space-y-4">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">
                 Investor and account relationship
               </h3>
 
@@ -154,12 +159,86 @@ export const SettlementPage: React.FC = () => {
 
           {/* Card 2: Complete Financial Breakdown */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-4">
-              <h3 className="text-base font-semibold text-slate-900">
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-3 sm:space-y-4">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">
                 Complete financial breakdown
               </h3>
 
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
+              {/* Mobile Compact Breakdown List */}
+              <div className="md:hidden divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white text-xs">
+                {[
+                  {
+                    stage: 'Applied capital',
+                    sub: `${app.lotsApplied} lot × ${app.ipo.lotSize} shares × ₹${app.ipo.maxPrice}`,
+                    amount: formatINR(appliedAmount, { showDecimals: true }),
+                  },
+                  {
+                    stage: 'Actual funded',
+                    sub: 'Original investor contribution',
+                    amount: formatINR(actualFunded, { showDecimals: true }),
+                  },
+                  {
+                    stage: 'Allotted investment',
+                    sub: `${app.sharesAllotted} allotted shares × ₹${app.ipo.maxPrice}`,
+                    amount: formatINR(allottedAmount, { showDecimals: true }),
+                    highlight: true,
+                  },
+                  {
+                    stage: 'Refund',
+                    sub: 'Fully allotted · Not applicable',
+                    amount: '₹0.00',
+                  },
+                  {
+                    stage: 'Gross sale revenue',
+                    sub: `${app.sharesAllotted} shares × ₹${salePrice.toFixed(2)}`,
+                    amount: formatINR(grossRevenue, { showDecimals: true }),
+                  },
+                  {
+                    stage: 'Gross profit',
+                    sub: 'Revenue – allotted investment',
+                    amount: formatINR(grossProfit, { showDecimals: true }),
+                  },
+                  {
+                    stage: 'Commission',
+                    sub: `${app.commissionRate || 15}% × positive gross profit`,
+                    amount: formatINR(commissionRetained, { showDecimals: true }),
+                  },
+                  {
+                    stage: 'Net investor profit',
+                    sub: 'Gross profit – commission',
+                    amount: formatINR(netProfit, { showDecimals: true }),
+                    highlight: true,
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.stage}
+                    className={`px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+                      item.highlight ? 'bg-emerald-50/40' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className={`font-semibold ${
+                          item.highlight ? 'text-emerald-900' : 'text-slate-800'
+                        }`}
+                      >
+                        {item.stage}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">{item.sub}</div>
+                    </div>
+                    <div
+                      className={`font-mono shrink-0 ${
+                        item.highlight ? 'font-bold text-emerald-800' : 'font-semibold text-slate-900'
+                      }`}
+                    >
+                      {item.amount}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>

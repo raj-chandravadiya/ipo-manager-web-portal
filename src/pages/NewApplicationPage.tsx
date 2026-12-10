@@ -20,7 +20,6 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Select } from '@/components/ui/Select';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Alert } from '@/components/ui/Alert';
 import { formatINR } from '@/utils/formatters';
@@ -130,13 +129,13 @@ export const NewApplicationPage: React.FC = () => {
   const capPrice = activeIpo?.maxPrice || activeIpo?.minPrice || 0;
   const minInvestment = lotSize * capPrice;
 
-  // 3. Dynamic Application Rows - BLANK BY DEFAULT, Commission default 0%
+  // 3. Dynamic Application Rows - Commission default 0%, Category default RETAIL
   const [applicationRows, setApplicationRows] = useState<ApplicationRowItem[]>(() => [
     {
       id: `app-row-${Date.now()}-0`,
       dematAccountId: 0,
       fundingSourceId: 0,
-      category: '' as ApplicationCategoryCode,
+      category: 'RETAIL',
       lots: 1,
       commission: 0,
       panNumber: '',
@@ -148,13 +147,13 @@ export const NewApplicationPage: React.FC = () => {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Add new blank application row ("+" button)
+  // Add new application row ("+" button)
   const handleAddRow = () => {
     const newRow: ApplicationRowItem = {
       id: `app-row-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       dematAccountId: 0,
       fundingSourceId: 0,
-      category: '' as ApplicationCategoryCode,
+      category: 'RETAIL',
       lots: 1,
       commission: 0,
       panNumber: '',
@@ -372,13 +371,188 @@ export const NewApplicationPage: React.FC = () => {
     }
   };
 
+  const getRowDerived = (row: ApplicationRowItem) => {
+    const isConfigured = row.dematAccountId > 0;
+    const rowShares = isConfigured && activeIpo ? (Number(row.lots) || 1) * lotSize : 0;
+    const rowBidAmount = activeIpo ? rowShares * capPrice : 0;
+    const isRowDuplicateInBatch =
+      isConfigured && duplicateRowsInBatch.some((r) => r.id === row.id);
+    const hasRowError = Boolean(row.error);
+    const hasWarning = isRowDuplicateInBatch || hasRowError;
+    const selectedDemat = dematAccountsList.find((d) => d.id === row.dematAccountId);
+    const hasAccountPan = Boolean(
+      selectedDemat?.panNumber && selectedDemat.panNumber.trim().length > 0
+    );
+
+    return {
+      isConfigured,
+      rowShares,
+      rowBidAmount,
+      isRowDuplicateInBatch,
+      hasRowError,
+      hasWarning,
+      hasAccountPan,
+    };
+  };
+
+  const renderDematSelect = (row: ApplicationRowItem, hasWarning: boolean) => (
+    <div className="relative">
+      <select
+        value={row.dematAccountId.toString()}
+        onChange={(e) =>
+          handleRowChange(row.id, 'dematAccountId', Number(e.target.value))
+        }
+        className={`w-full h-9 text-xs sm:text-sm pl-3 pr-7 rounded-lg border bg-white text-slate-800 font-normal focus:outline-none focus:ring-1 appearance-none cursor-pointer transition-colors ${
+          hasWarning
+            ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-200'
+            : 'border-slate-200 hover:border-slate-300 focus:border-forest-800 focus:ring-forest-800/20'
+        }`}
+      >
+        <option value="0" className="text-slate-500">
+          Select Demat Account
+        </option>
+        {dematAccountsList.map((d) => (
+          <option key={d.id} value={d.id.toString()} className="text-slate-800">
+            {d.holderName}
+            {d.holderType ? ` · ${d.holderType.displayName}` : ''}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+    </div>
+  );
+
+  const renderFundingSelect = (row: ApplicationRowItem) => (
+    <div className="relative">
+      <select
+        value={row.fundingSourceId.toString()}
+        onChange={(e) =>
+          handleRowChange(row.id, 'fundingSourceId', Number(e.target.value))
+        }
+        className="w-full h-9 text-xs sm:text-sm pl-3 pr-7 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-slate-800 font-normal focus:outline-none focus:border-forest-800 focus:ring-1 focus:ring-forest-800/20 appearance-none cursor-pointer transition-colors"
+      >
+        <option value="0" className="text-slate-500">
+          Select Funding Source
+        </option>
+        {fundingSourcesList.map((f) => (
+          <option key={f.id} value={f.id.toString()} className="text-slate-800">
+            {f.displayLabel || `${f.investorName} · ${f.bank?.displayName || ''}`}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+    </div>
+  );
+
+  const renderCategorySelect = (row: ApplicationRowItem) => (
+    <div className="relative">
+      <select
+        value={row.category}
+        onChange={(e) =>
+          handleRowChange(
+            row.id,
+            'category',
+            e.target.value as ApplicationCategoryCode
+          )
+        }
+        className="w-full h-9 text-xs sm:text-sm pl-3 pr-7 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-slate-800 font-normal focus:outline-none focus:border-forest-800 focus:ring-1 focus:ring-forest-800/20 appearance-none cursor-pointer transition-colors"
+      >
+        {categoriesList.map((c) => (
+          <option key={c.id} value={c.code} className="text-slate-800">
+            {c.displayName}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+    </div>
+  );
+
+  const renderLotsStepper = (row: ApplicationRowItem) => (
+    <div className="h-9 border border-slate-200 hover:border-slate-300 rounded-lg flex items-center bg-white overflow-hidden px-1 transition-colors">
+      <button
+        type="button"
+        onClick={() => handleLotsChange(row.id, -1)}
+        className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded transition-colors text-sm font-semibold select-none"
+      >
+        −
+      </button>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        step={1}
+        value={row.lots}
+        onChange={(e) =>
+          handleRowChange(
+            row.id,
+            'lots',
+            Math.max(1, parseInt(e.target.value) || 1)
+          )
+        }
+        className="w-full text-center text-xs font-semibold text-slate-800 focus:outline-none bg-transparent"
+      />
+      <button
+        type="button"
+        onClick={() => handleLotsChange(row.id, 1)}
+        className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded transition-colors text-sm font-semibold select-none"
+      >
+        +
+      </button>
+    </div>
+  );
+
+  const renderCommissionInput = (row: ApplicationRowItem) => (
+    <input
+      type="number"
+      inputMode="decimal"
+      min={0}
+      max={100}
+      step="any"
+      value={row.commission}
+      placeholder="0"
+      onChange={(e) => {
+        const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+        handleRowChange(
+          row.id,
+          'commission',
+          Math.min(100, Math.max(0, isNaN(val) ? 0 : val))
+        );
+      }}
+      className="w-full h-9 text-xs sm:text-sm text-center text-slate-800 py-1.5 px-2 rounded-lg border border-slate-200 hover:border-slate-300 bg-white focus:outline-none focus:border-forest-800 focus:ring-1 focus:ring-forest-800/20 transition-colors"
+    />
+  );
+
+  const renderPanInput = (row: ApplicationRowItem, hasAccountPan: boolean) =>
+    hasAccountPan ? (
+      <input
+        type="text"
+        maxLength={10}
+        value={row.panNumber}
+        readOnly
+        title="PAN registered with Demat account"
+        className="w-full h-9 text-xs sm:text-sm font-mono font-medium text-slate-500 py-1.5 px-3 uppercase rounded-lg border border-slate-200 bg-slate-100/90 cursor-not-allowed select-none transition-colors"
+      />
+    ) : (
+      <input
+        type="text"
+        maxLength={10}
+        autoCapitalize="characters"
+        value={row.panNumber}
+        placeholder="Enter PAN"
+        onChange={(e) =>
+          handleRowChange(row.id, 'panNumber', e.target.value.toUpperCase())
+        }
+        className="w-full h-9 text-xs sm:text-sm font-mono font-medium text-slate-800 py-1.5 px-3 uppercase rounded-lg border border-slate-200 hover:border-slate-300 bg-white focus:outline-none focus:border-forest-800 focus:ring-1 focus:ring-forest-800/20 transition-colors"
+      />
+    );
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-8">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-8">
       {/* ========================================================================= */}
       {/* 1. TOP HEADER & BREADCRUMB                                                */}
       {/* ========================================================================= */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
           <Link to="/applications" className="hover:text-slate-800 transition-colors font-medium">
             Applications
           </Link>
@@ -386,23 +560,23 @@ export const NewApplicationPage: React.FC = () => {
           <span className="text-slate-900 font-medium">New applications</span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <PageHeader
-            title="New applications"
-            description="Manage multiple accounts and review every bid in one place."
-          />
-          <div>
+        <PageHeader
+          title="New applications"
+          description="Manage multiple accounts and review every bid in one place."
+          className="flex-row items-start sm:items-center justify-between gap-3"
+          actions={
             <Button
               variant="secondary"
               size="sm"
               onClick={() => navigate('/applications')}
-              className="flex items-center gap-1.5 shadow-2xs font-semibold"
+              className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3 shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Back to Applications</span>
+              <span className="hidden sm:inline">Back to Applications</span>
+              <span className="sm:hidden">Back</span>
             </Button>
-          </div>
-        </div>
+          }
+        />
       </div>
 
       {/* Alerts */}
@@ -430,9 +604,9 @@ export const NewApplicationPage: React.FC = () => {
         {/* ========================================================================= */}
         <Card className="border-slate-200 shadow-xs bg-white overflow-visible">
           <CardContent className="p-4 sm:p-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
               {/* Left: Searchable IPO Dropdown (all non-UPCOMING IPOs sorted Open Date DESC) */}
-              <div className="flex-1 max-w-lg">
+              <div className="flex-1 lg:max-w-lg">
                 <SearchableSelect
                   label="SELECT IPO"
                   value={selectedIpoId > 0 ? selectedIpoId.toString() : ''}
@@ -452,16 +626,16 @@ export const NewApplicationPage: React.FC = () => {
               {/* Vertical Divider for desktop */}
               <div className="hidden lg:block w-px h-10 bg-slate-200" />
 
-              {/* Right: 3 Clean Stats (Shows placeholder when no IPO is selected) */}
-              <div className="flex flex-wrap items-center gap-6 sm:gap-10 text-slate-700">
+              {/* Right: 3 Clean Stats (3-col row on mobile, inline flex on desktop) */}
+              <div className="grid grid-cols-3 md:flex md:flex-wrap items-center gap-2 sm:gap-10 text-slate-700 pt-1 lg:pt-0 border-t border-slate-100 lg:border-t-0">
                 {/* 1. Issue Price */}
                 <div className="flex flex-col">
-                  <span className="text-xs text-slate-400 font-normal">Issue price</span>
-                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                  <span className="text-[11px] sm:text-xs text-slate-400 font-normal">Issue price</span>
+                  <div className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
                     {activeIpo ? (
                       <>
                         ₹{capPrice}{' '}
-                        <span className="text-xs font-normal text-slate-500">/ share</span>
+                        <span className="hidden sm:inline text-xs font-normal text-slate-500">/ share</span>
                       </>
                     ) : (
                       <span className="text-slate-400 font-normal">—</span>
@@ -471,8 +645,8 @@ export const NewApplicationPage: React.FC = () => {
 
                 {/* 2. Lot Size */}
                 <div className="flex flex-col">
-                  <span className="text-xs text-slate-400 font-normal">Lot size</span>
-                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                  <span className="text-[11px] sm:text-xs text-slate-400 font-normal">Lot size</span>
+                  <div className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
                     {activeIpo ? (
                       `${lotSize} shares`
                     ) : (
@@ -483,13 +657,12 @@ export const NewApplicationPage: React.FC = () => {
 
                 {/* 3. Minimum Investment */}
                 <div className="flex flex-col">
-                  <span className="text-xs text-slate-400 font-normal">Minimum investment</span>
-                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                  <span className="text-[11px] sm:text-xs text-slate-400 font-normal truncate">
+                    Min. / lot
+                  </span>
+                  <div className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 truncate">
                     {activeIpo ? (
-                      <>
-                        {formatINR(minInvestment)}{' '}
-                        <span className="text-xs font-normal text-slate-500">/ lot</span>
-                      </>
+                      formatINR(minInvestment)
                     ) : (
                       <span className="text-slate-400 font-normal">—</span>
                     )}
@@ -501,9 +674,155 @@ export const NewApplicationPage: React.FC = () => {
         </Card>
 
         {/* ========================================================================= */}
-        {/* 3. APPLICATIONS TABLE CARD                                                */}
+        {/* 3A. APPLICATIONS LIST (MOBILE CARDS - ZERO HORIZONTAL SCROLL)             */}
         {/* ========================================================================= */}
-        <Card className="border-slate-200 shadow-xs bg-white">
+        <div className="md:hidden space-y-3">
+          <div className="flex items-center justify-between px-0.5">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900">Applications</h3>
+              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-xs font-bold border border-emerald-200/60">
+                {configuredRows.length}
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {activeIpo ? `1 lot = ${lotSize} shares` : 'Comm: 0–100%'}
+            </span>
+          </div>
+
+          {applicationRows.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-6 text-center space-y-2.5">
+              <p className="text-xs font-medium text-slate-500">No applications remaining</p>
+              <button
+                type="button"
+                onClick={handleAddRow}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add an application</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {applicationRows.map((row, index) => {
+                const {
+                  isConfigured,
+                  rowShares,
+                  rowBidAmount,
+                  isRowDuplicateInBatch,
+                  hasWarning,
+                  hasAccountPan,
+                } = getRowDerived(row);
+
+                return (
+                  <div
+                    key={row.id}
+                    className={`rounded-xl border shadow-2xs p-3.5 space-y-3 transition-colors ${
+                      hasWarning
+                        ? 'bg-rose-50/40 border-rose-300'
+                        : 'bg-white border-slate-200/90'
+                    }`}
+                  >
+                    {/* Card Header: Index + Bid Amount + Remove */}
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200/70 inline-flex items-center justify-center text-xs font-bold shrink-0">
+                          {index + 1}
+                        </span>
+                        {isConfigured && activeIpo ? (
+                          <div className="text-xs font-bold text-slate-900 truncate">
+                            {formatINR(rowBidAmount)}{' '}
+                            <span className="font-normal text-slate-500">· {rowShares} shares</span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400 font-medium">
+                            {isConfigured ? 'Select an IPO above' : 'Configure application'}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRow(row.id)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+                        title="Remove application"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Demat Account & Funding Source */}
+                    <div className="space-y-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Demat Account <span className="text-rose-500">*</span>
+                        </label>
+                        {renderDematSelect(row, hasWarning)}
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Funding Source <span className="text-rose-500">*</span>
+                        </label>
+                        {renderFundingSelect(row)}
+                      </div>
+
+                      {/* Category & Lots */}
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Category <span className="text-rose-500">*</span>
+                          </label>
+                          {renderCategorySelect(row)}
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Lots <span className="text-rose-500">*</span>
+                          </label>
+                          {renderLotsStepper(row)}
+                        </div>
+                      </div>
+
+                      {/* Commission & PAN */}
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Comm %
+                          </label>
+                          {renderCommissionInput(row)}
+                        </div>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            PAN Number
+                          </label>
+                          {renderPanInput(row, hasAccountPan)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {(isRowDuplicateInBatch || row.error) && (
+                      <div className="text-[11px] font-semibold text-rose-600 bg-rose-50 border border-rose-200/80 rounded-lg px-2.5 py-1.5">
+                        {row.error || 'Duplicate account / PAN & category'}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={handleAddRow}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/70 text-xs font-semibold transition-colors shadow-2xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add another application</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ========================================================================= */}
+        {/* 3B. APPLICATIONS TABLE CARD (DESKTOP)                                     */}
+        {/* ========================================================================= */}
+        <Card className="hidden md:block border-slate-200 shadow-xs bg-white">
           <CardContent className="p-4 sm:p-5 space-y-3.5">
             {/* Header: Title + Badge + Lot/Comm Helper */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -558,23 +877,14 @@ export const NewApplicationPage: React.FC = () => {
                     </tr>
                   ) : (
                     applicationRows.map((row, index) => {
-                      const isConfigured = row.dematAccountId > 0;
-                      const rowShares =
-                        isConfigured && activeIpo ? (Number(row.lots) || 1) * lotSize : 0;
-                      const rowBidAmount = activeIpo ? rowShares * capPrice : 0;
-                      const isRowDuplicateInBatch =
-                        isConfigured &&
-                        duplicateRowsInBatch.some((r) => r.id === row.id);
-                      const hasRowError = Boolean(row.error);
-                      const hasWarning = isRowDuplicateInBatch || hasRowError;
-
-                      // Check whether PAN exists on chosen Demat account
-                      const selectedDemat = dematAccountsList.find(
-                        (d) => d.id === row.dematAccountId
-                      );
-                      const hasAccountPan = Boolean(
-                        selectedDemat?.panNumber && selectedDemat.panNumber.trim().length > 0
-                      );
+                      const {
+                        isConfigured,
+                        rowShares,
+                        rowBidAmount,
+                        isRowDuplicateInBatch,
+                        hasWarning,
+                        hasAccountPan,
+                      } = getRowDerived(row);
 
                       return (
                         <tr
@@ -583,7 +893,7 @@ export const NewApplicationPage: React.FC = () => {
                             hasWarning ? 'bg-rose-50/40' : 'hover:bg-slate-50/60'
                           }`}
                         >
-                          {/* 1. # Column (Mint green square pill) */}
+                          {/* 1. # Column */}
                           <td className="py-2.5 px-2.5 text-center align-top pt-3.5">
                             <span className="w-6 h-6 rounded bg-emerald-50 text-emerald-800 border border-emerald-200/70 inline-flex items-center justify-center text-xs font-bold">
                               {index + 1}
@@ -592,34 +902,7 @@ export const NewApplicationPage: React.FC = () => {
 
                           {/* 2. Demat Account */}
                           <td className="py-2.5 px-2.5 align-top">
-                            <div className="relative">
-                              <select
-                                value={row.dematAccountId.toString()}
-                                onChange={(e) =>
-                                  handleRowChange(row.id, 'dematAccountId', Number(e.target.value))
-                                }
-                                className={`w-full h-9 text-xs sm:text-sm pl-3 pr-7 rounded-lg border bg-white text-slate-800 font-normal focus:outline-none focus:ring-1 appearance-none cursor-pointer transition-colors ${
-                                  hasWarning
-                                    ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-200'
-                                    : 'border-slate-200 hover:border-slate-300 focus:border-forest-800 focus:ring-forest-800/20'
-                                }`}
-                              >
-                                <option value="0" className="text-slate-500">
-                                  Select Demat Account
-                                </option>
-                                {dematAccountsList.map((d) => (
-                                  <option
-                                    key={d.id}
-                                    value={d.id.toString()}
-                                    className="text-slate-800"
-                                  >
-                                    {d.holderName}
-                                    {d.holderType ? ` · ${d.holderType.displayName}` : ''}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
-                            </div>
+                            {renderDematSelect(row, hasWarning)}
                             {isRowDuplicateInBatch && (
                               <div className="text-[10px] text-rose-600 mt-0.5">
                                 Duplicate account / PAN &amp; category
@@ -634,140 +917,30 @@ export const NewApplicationPage: React.FC = () => {
 
                           {/* 3. Funding Source */}
                           <td className="py-2.5 px-2.5 align-top">
-                            <div className="relative">
-                              <select
-                                value={row.fundingSourceId.toString()}
-                                onChange={(e) =>
-                                  handleRowChange(row.id, 'fundingSourceId', Number(e.target.value))
-                                }
-                                className="w-full h-9 text-xs sm:text-sm pl-3 pr-7 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-slate-800 font-normal focus:outline-none focus:border-forest-800 focus:ring-1 focus:ring-forest-800/20 appearance-none cursor-pointer transition-colors"
-                              >
-                                <option value="0" className="text-slate-500">
-                                  Select Funding Source
-                                </option>
-                                {fundingSourcesList.map((f) => (
-                                  <option
-                                    key={f.id}
-                                    value={f.id.toString()}
-                                    className="text-slate-800"
-                                  >
-                                    {f.displayLabel ||
-                                      `${f.investorName} · ${f.bank?.displayName || ''}`}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
-                            </div>
+                            {renderFundingSelect(row)}
                           </td>
 
                           {/* 4. Category */}
                           <td className="py-2.5 px-2.5 align-top">
-                            <div className="relative">
-                              <select
-                                value={row.category}
-                                onChange={(e) =>
-                                  handleRowChange(
-                                    row.id,
-                                    'category',
-                                    e.target.value as ApplicationCategoryCode
-                                  )
-                                }
-                                className="w-full h-9 text-xs sm:text-sm pl-3 pr-7 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-slate-800 font-normal focus:outline-none focus:border-forest-800 focus:ring-1 focus:ring-forest-800/20 appearance-none cursor-pointer transition-colors"
-                              >
-                                <option value="" className="text-slate-500">
-                                  Select Category
-                                </option>
-                                {categoriesList.map((c) => (
-                                  <option key={c.id} value={c.code} className="text-slate-800">
-                                    {c.displayName}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
-                            </div>
+                            {renderCategorySelect(row)}
                           </td>
 
-                          {/* 5. Lots (Stepper [-] 1 [+]) */}
+                          {/* 5. Lots */}
                           <td className="py-2.5 px-2.5 align-top">
-                            <div className="h-9 border border-slate-200 hover:border-slate-300 rounded-lg flex items-center bg-white overflow-hidden px-1 transition-colors">
-                              <button
-                                type="button"
-                                onClick={() => handleLotsChange(row.id, -1)}
-                                className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded transition-colors text-sm font-semibold select-none"
-                              >
-                                −
-                              </button>
-                              <input
-                                type="number"
-                                min={1}
-                                step={1}
-                                value={row.lots}
-                                onChange={(e) =>
-                                  handleRowChange(
-                                    row.id,
-                                    'lots',
-                                    Math.max(1, parseInt(e.target.value) || 1)
-                                  )
-                                }
-                                className="w-full text-center text-xs font-semibold text-slate-800 focus:outline-none bg-transparent"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleLotsChange(row.id, 1)}
-                                className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded transition-colors text-sm font-semibold select-none"
-                              >
-                                +
-                              </button>
-                            </div>
+                            {renderLotsStepper(row)}
                           </td>
 
-                          {/* 6. Commission % (Default 0%) */}
+                          {/* 6. Commission % */}
                           <td className="py-2.5 px-2.5 align-top">
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              step="any"
-                              value={row.commission}
-                              placeholder="0"
-                              onChange={(e) => {
-                                const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
-                                handleRowChange(
-                                  row.id,
-                                  'commission',
-                                  Math.min(100, Math.max(0, isNaN(val) ? 0 : val))
-                                );
-                              }}
-                              className="w-full h-9 text-xs sm:text-sm text-center text-slate-800 py-1.5 px-2 rounded-lg border border-slate-200 hover:border-slate-300 bg-white focus:outline-none focus:border-forest-800 focus:ring-1 focus:ring-forest-800/20 transition-colors"
-                            />
+                            {renderCommissionInput(row)}
                           </td>
 
-                          {/* 7. PAN Number (Readonly if PAN exists, Editable if not) */}
+                          {/* 7. PAN Number */}
                           <td className="py-2.5 px-2.5 align-top">
-                            {hasAccountPan ? (
-                              <input
-                                type="text"
-                                maxLength={10}
-                                value={row.panNumber}
-                                readOnly
-                                title="PAN registered with Demat account"
-                                className="w-full h-9 text-xs sm:text-sm font-mono font-medium text-slate-500 py-1.5 px-3 uppercase rounded-lg border border-slate-200 bg-slate-100/90 cursor-not-allowed select-none transition-colors"
-                              />
-                            ) : (
-                              <input
-                                type="text"
-                                maxLength={10}
-                                value={row.panNumber}
-                                placeholder="Enter PAN"
-                                onChange={(e) =>
-                                  handleRowChange(row.id, 'panNumber', e.target.value.toUpperCase())
-                                }
-                                className="w-full h-9 text-xs sm:text-sm font-mono font-medium text-slate-800 py-1.5 px-3 uppercase rounded-lg border border-slate-200 hover:border-slate-300 bg-white focus:outline-none focus:border-forest-800 focus:ring-1 focus:ring-forest-800/20 transition-colors"
-                              />
-                            )}
+                            {renderPanInput(row, hasAccountPan)}
                           </td>
 
-                          {/* 8. Bid Amount (Amount on top, shares below) */}
+                          {/* 8. Bid Amount */}
                           <td className="py-2.5 px-2.5 align-top">
                             {isConfigured && activeIpo ? (
                               <div className="flex flex-col pt-1">
@@ -783,7 +956,7 @@ export const NewApplicationPage: React.FC = () => {
                             )}
                           </td>
 
-                          {/* 9. Action (X Remove Button) */}
+                          {/* 9. Action */}
                           <td className="py-2.5 px-2 text-center align-top pt-2">
                             <button
                               type="button"
@@ -821,55 +994,59 @@ export const NewApplicationPage: React.FC = () => {
         {/* ========================================================================= */}
         <Card className="border-slate-200 shadow-xs bg-white">
           <CardContent className="p-4 sm:p-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              {/* Left Side: 4 Clean Metrics */}
-              <div className="flex flex-wrap items-center gap-6 sm:gap-10">
-                {/* 1. Applications */}
-                <div className="flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    APPLICATIONS
-                  </span>
-                  <span className="text-xl font-bold text-slate-900 mt-1">
-                    {configuredRows.length}
-                  </span>
-                </div>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
+              {/* Left Side: Metrics */}
+              <div className="space-y-3 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:gap-10">
+                <div className="grid grid-cols-3 sm:flex sm:items-center gap-3 sm:gap-10">
+                  {/* 1. Applications */}
+                  <div className="flex flex-col">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      APPLICATIONS
+                    </span>
+                    <span className="text-base sm:text-xl font-bold text-slate-900 mt-0.5 sm:mt-1">
+                      {configuredRows.length}
+                    </span>
+                  </div>
 
-                {/* 2. Total Lots */}
-                <div className="flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    TOTAL LOTS
-                  </span>
-                  <span className="text-xl font-bold text-slate-900 mt-1">{totalLots}</span>
-                </div>
+                  {/* 2. Total Lots */}
+                  <div className="flex flex-col">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      TOTAL LOTS
+                    </span>
+                    <span className="text-base sm:text-xl font-bold text-slate-900 mt-0.5 sm:mt-1">
+                      {totalLots}
+                    </span>
+                  </div>
 
-                {/* 3. Total Shares */}
-                <div className="flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    TOTAL SHARES
-                  </span>
-                  <span className="text-xl font-bold text-slate-900 mt-1">
-                    {activeIpo ? totalShares.toLocaleString('en-IN') : '0'}
-                  </span>
+                  {/* 3. Total Shares */}
+                  <div className="flex flex-col">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      TOTAL SHARES
+                    </span>
+                    <span className="text-base sm:text-xl font-bold text-slate-900 mt-0.5 sm:mt-1">
+                      {activeIpo ? totalShares.toLocaleString('en-IN') : '0'}
+                    </span>
+                  </div>
                 </div>
 
                 {/* 4. Total Bid Capital (Mint green highlighted box) */}
-                <div className="bg-emerald-50 rounded-xl px-4 py-2 border border-emerald-200/60 flex flex-col justify-center">
+                <div className="bg-emerald-50 rounded-xl px-4 py-2 border border-emerald-200/60 flex items-center justify-between sm:flex-col sm:items-start sm:justify-center">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
                     TOTAL BID CAPITAL
                   </span>
-                  <span className="text-2xl font-bold text-emerald-950 font-mono mt-0.5 leading-tight">
+                  <span className="text-lg sm:text-2xl font-bold text-emerald-950 font-mono sm:mt-0.5 leading-tight">
                     {activeIpo ? formatINR(totalInvestmentAmount) : '₹0'}
                   </span>
                 </div>
               </div>
 
               {/* Right Side: Cancel & Submit Buttons */}
-              <div className="flex items-center justify-end gap-3 shrink-0">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => navigate('/applications')}
                   disabled={isSubmitting}
-                  className="px-5 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors shadow-2xs"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors shadow-2xs"
                 >
                   Cancel
                 </button>
@@ -877,7 +1054,7 @@ export const NewApplicationPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!canSubmit}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#0e4b3e] hover:bg-[#09362c] text-white text-sm font-semibold transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-[#0e4b3e] hover:bg-[#09362c] text-white text-sm font-semibold transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span>
                     {!activeIpo || selectedIpoId === 0

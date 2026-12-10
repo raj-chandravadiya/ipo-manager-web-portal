@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, KeyRound, ShieldCheck, RefreshCw, Lock } from 'lucide-react';
+import { LogOut, KeyRound, ShieldCheck, Lock, ChevronRight, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardHeader, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Toast } from '@/components/ui/Toast';
-import { cn } from '@/utils/cn';
 
 interface PasswordFieldErrors {
   currentPassword?: string;
@@ -24,10 +23,7 @@ interface ToastState {
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, logout, changePassword, refreshProfile } = useAuth();
-
-  // Profile Fetching / Syncing State
-  const [isFetchingProfile, setIsFetchingProfile] = useState(false);
+  const { user, logout, changePassword } = useAuth();
 
   // Change Password State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -35,6 +31,7 @@ export const ProfilePage: React.FC = () => {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [isSavingPassword, setIsSavingPassword] = useState(false);
   const [passwordErrors, setPasswordErrors] = useState<PasswordFieldErrors>({});
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
   // Notification Toast State (upper-right pop-up)
   const [toast, setToast] = useState<ToastState>({
@@ -46,30 +43,6 @@ export const ProfilePage: React.FC = () => {
 
   const closeToast = () => {
     setToast((prev) => ({ ...prev, isOpen: false }));
-  };
-
-  // Refresh profile triggered ONLY on explicitly clicking the Refresh button
-  const handleRefreshProfile = async () => {
-    setIsFetchingProfile(true);
-    try {
-      await refreshProfile();
-      setToast({
-        isOpen: true,
-        variant: 'success',
-        title: 'Profile Synced',
-        message: 'Account details successfully synchronized from server.',
-      });
-    } catch (err: any) {
-      // Backend error displayed strictly on upper-right toast
-      setToast({
-        isOpen: true,
-        variant: 'error',
-        title: 'Sync Failed',
-        message: err.message || 'Unable to fetch latest profile details from server.',
-      });
-    } finally {
-      setIsFetchingProfile(false);
-    }
   };
 
   const handleLogout = () => {
@@ -154,6 +127,7 @@ export const ProfilePage: React.FC = () => {
         setCurrentPassword('');
         setNewPassword('');
         setConfirmNewPassword('');
+        setIsPasswordModalOpen(false);
         setToast({
           isOpen: true,
           variant: 'success',
@@ -187,8 +161,80 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
+  const renderPasswordForm = (onCancel?: () => void) => (
+    <form onSubmit={handleChangePassword} className="space-y-4" noValidate>
+      <Input
+        label="Current password"
+        type="password"
+        required
+        disabled={isSavingPassword}
+        value={currentPassword}
+        onChange={(e) =>
+          handlePasswordFieldChange('currentPassword', e.target.value, setCurrentPassword)
+        }
+        error={passwordErrors.currentPassword}
+        placeholder="Enter your current Password"
+      />
+
+      <Input
+        label="New password"
+        type="password"
+        required
+        disabled={isSavingPassword}
+        value={newPassword}
+        onChange={(e) =>
+          handlePasswordFieldChange('newPassword', e.target.value, setNewPassword)
+        }
+        error={passwordErrors.newPassword}
+        helperText="At least 8 characters with letters & numbers."
+        placeholder="Enter a New Password"
+      />
+
+      <Input
+        label="Confirm new password"
+        type="password"
+        required
+        disabled={isSavingPassword}
+        value={confirmNewPassword}
+        onChange={(e) =>
+          handlePasswordFieldChange(
+            'confirmNewPassword',
+            e.target.value,
+            setConfirmNewPassword
+          )
+        }
+        error={passwordErrors.confirmNewPassword}
+        helperText="Re-enter your new password."
+        placeholder="Re-enter your New Password"
+      />
+
+      <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center gap-2.5">
+        {onCancel && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={isSavingPassword}
+            onClick={onCancel}
+            className="w-full sm:w-auto"
+          >
+            Cancel
+          </Button>
+        )}
+        <Button
+          type="submit"
+          variant="primary"
+          isLoading={isSavingPassword}
+          className="gap-2 w-full sm:w-auto"
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>Update password</span>
+        </Button>
+      </div>
+    </form>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 pb-8">
       {/* Upper-right Pop-up Toast for all Backend Errors & Success */}
       <Toast
         isOpen={toast.isOpen}
@@ -199,26 +245,119 @@ export const ProfilePage: React.FC = () => {
         duration={toast.variant === 'success' ? 3500 : 6000}
       />
 
-      {/* Header */}
-      <PageHeader
-        title="My Profile"
-        description="Your authenticated account identity, workspace access, and security settings."
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleLogout}
-              className="text-slate-600 gap-2 hover:text-rose-600 hover:border-rose-200"
-            >
-              <LogOut className="w-4 h-4 text-slate-500" />
-              <span>Sign out</span>
-            </Button>
-          </div>
-        }
-      />
+      {/* Mobile Header Row */}
+      <div className="md:hidden flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight">My Profile</h1>
+          <p className="text-xs text-slate-500">Identity & account security</p>
+        </div>
+        <div className="shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleLogout}
+            className="text-rose-600 border-rose-200 hover:bg-rose-50 gap-1.5 px-2.5"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign out</span>
+          </Button>
+        </div>
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      {/* Mobile App-Like Profile Layout */}
+      <div className="md:hidden space-y-3">
+        {/* Compact Profile Hero Card */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-full bg-[#e8f5ee] border border-emerald-300 text-[#0e4b3e] font-bold text-base flex items-center justify-center shrink-0">
+            {userInitials}
+          </div>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-slate-900 truncate">
+                {user?.name || 'Account Holder'}
+              </h2>
+              <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-[#0e4b3e] border border-emerald-200/70 text-[10px] font-semibold">
+                <ShieldCheck className="w-3 h-3" />
+                Verified
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 truncate">{user?.email || '—'}</p>
+            <p className="text-[11px] text-slate-400">Joined {formattedJoinedDate}</p>
+          </div>
+        </div>
+
+        {/* 2-Column Spaced White Blocks: PAN & Mobile */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+              PAN NUMBER
+            </div>
+            <div className="text-sm font-bold font-mono tracking-wide text-slate-900 truncate">
+              {user?.panNumber || user?.maskedPan || '—'}
+            </div>
+            <div className="text-[11px] text-slate-500">KYC verified</div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+              MOBILE
+            </div>
+            <div className="text-sm font-bold font-mono text-slate-900 truncate">
+              {user?.mobileNumber || '—'}
+            </div>
+            <div className="text-[11px] text-slate-500">Registered contact</div>
+          </div>
+        </div>
+
+        {/* Tappable Security Action Row -> Opens Bottom-Sheet Change Password Modal */}
+        <button
+          type="button"
+          onClick={() => setIsPasswordModalOpen(true)}
+          className="w-full text-left bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 flex items-center justify-between gap-3 active:bg-slate-50 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#e8f5ee] text-[#0e4b3e] flex items-center justify-center shrink-0">
+              <KeyRound className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900">Change password</div>
+              <div className="text-[11px] text-slate-500 truncate">
+                Update your account login password
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+
+        <div className="flex items-center gap-2 text-[11px] text-slate-400 px-1 pt-0.5">
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          <span>KYC identity fields are permanent once verified.</span>
+        </div>
+      </div>
+
+      {/* Desktop Header */}
+      <div className="hidden md:block">
+        <PageHeader
+          title="My Profile"
+          description="Your authenticated account identity, workspace access, and security settings."
+          actions={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleLogout}
+                className="text-slate-600 gap-2 hover:text-rose-600 hover:border-rose-200"
+              >
+                <LogOut className="w-4 h-4 text-slate-500" />
+                <span>Sign out</span>
+              </Button>
+            </div>
+          }
+        />
+      </div>
+
+      {/* Desktop 2-Column Layout */}
+      <div className="hidden md:grid md:grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Card 1: My Identity (Fixed and Verified KYC Data) */}
         <Card className="h-full">
           <CardHeader
@@ -244,14 +383,9 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
 
-            {/* Identity Table (Fixed and Verified KYC Data) */}
+            {/* Identity Table (Desktop) */}
             <div className="space-y-4">
-              <div
-                className={cn(
-                  'overflow-hidden rounded-lg border border-slate-200/90 transition-opacity',
-                  isFetchingProfile && 'opacity-60'
-                )}
-              >
+              <div className="overflow-x-auto rounded-lg border border-slate-200/90">
                 <table className="min-w-full divide-y divide-slate-200/80 text-sm">
                   <thead className="bg-slate-50">
                     <tr>
@@ -293,11 +427,11 @@ export const ProfilePage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+            </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-500 pt-1">
-                <Lock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                <span>Profile details are fixed and permanent. Account password can be changed in the adjacent card.</span>
-              </div>
+            <div className="flex items-center gap-2 text-xs text-slate-500 pt-1">
+              <Lock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+              <span>Profile details are fixed and permanent. Account password can be changed in the adjacent card.</span>
             </div>
           </CardContent>
         </Card>
@@ -319,67 +453,41 @@ export const ProfilePage: React.FC = () => {
               current password to confirm the change.
             </p>
 
-            <form onSubmit={handleChangePassword} className="space-y-4" noValidate>
-              <Input
-                label="Current password"
-                type="password"
-                required
-                disabled={isSavingPassword}
-                value={currentPassword}
-                onChange={(e) =>
-                  handlePasswordFieldChange('currentPassword', e.target.value, setCurrentPassword)
-                }
-                error={passwordErrors.currentPassword}
-                placeholder="Enter your current Password"
-              />
-
-              <Input
-                label="New password"
-                type="password"
-                required
-                disabled={isSavingPassword}
-                value={newPassword}
-                onChange={(e) =>
-                  handlePasswordFieldChange('newPassword', e.target.value, setNewPassword)
-                }
-                error={passwordErrors.newPassword}
-                helperText="At least 8 characters with letters & numbers."
-                placeholder="Enter a New Password"
-              />
-
-              <Input
-                label="Confirm new password"
-                type="password"
-                required
-                disabled={isSavingPassword}
-                value={confirmNewPassword}
-                onChange={(e) =>
-                  handlePasswordFieldChange(
-                    'confirmNewPassword',
-                    e.target.value,
-                    setConfirmNewPassword
-                  )
-                }
-                error={passwordErrors.confirmNewPassword}
-                helperText="Re-enter your new password."
-                placeholder="Re-enter your New Password"
-              />
-
-              <div className="pt-2">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  isLoading={isSavingPassword}
-                  className="gap-2 w-full sm:w-auto"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Update password</span>
-                </Button>
-              </div>
-            </form>
+            {renderPasswordForm()}
           </CardContent>
         </Card>
       </div>
+
+      {/* Mobile Change Password Bottom-Sheet Modal */}
+      {isPasswordModalOpen && (
+        <div
+          className="fixed inset-0 z-50 md:hidden flex items-end justify-center bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => !isSavingPassword && setIsPasswordModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-t-2xl border-t border-slate-200 shadow-2xl w-full p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#0e4b3e]" />
+                <h3 className="text-base font-bold text-slate-900">Change password</h3>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingPassword}
+                onClick={() => setIsPasswordModalOpen(false)}
+                aria-label="Close"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {renderPasswordForm(() => setIsPasswordModalOpen(false))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

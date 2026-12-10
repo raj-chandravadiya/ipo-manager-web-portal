@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Lock, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Lock, ArrowRight, ShieldCheck, TrendingUp, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -44,6 +44,8 @@ export const RegisterPage: React.FC = () => {
   // UI state
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // Frontend validation errors: visible strictly below respective input fields
   const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({});
@@ -219,7 +221,7 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-screen flex bg-surface-ground">
+    <div className="min-h-[100dvh] w-full flex bg-surface-ground overflow-x-hidden">
       {/* Upper-right Pop-up Toast for all Backend Errors & Success */}
       <Toast
         isOpen={toast.isOpen}
@@ -234,27 +236,44 @@ export const RegisterPage: React.FC = () => {
       <AuthBrandingPanel />
 
       {/* Right form container */}
-      <div className="w-full lg:w-1/2 flex flex-col justify-between p-6 sm:p-12 lg:p-16 overflow-y-auto">
-        <div className="max-w-md w-full mx-auto my-auto space-y-6">
-          {/* Header pill */}
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
+      <div className="w-full lg:w-1/2 flex flex-col justify-between p-5 sm:p-10 lg:p-16 overflow-y-auto">
+        <div className="max-w-md w-full mx-auto my-auto space-y-5 sm:space-y-6">
+          {/* Mobile Brand Header (hidden on lg where left panel is visible) */}
+          <div className="lg:hidden flex items-center justify-between gap-2 pb-1">
+            <div className="inline-flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#06261f] border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-xs">
+                <TrendingUp className="w-4 h-4" />
+              </div>
+              <span className="font-bold text-lg text-slate-900 tracking-tight">IPO Manager</span>
+            </div>
+            <div className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+              <Lock className="w-3 h-3 text-emerald-700" />
+              <span>Secure</span>
+            </div>
+          </div>
+
+          {/* Desktop Header pill */}
+          <div className="hidden lg:inline-flex items-center gap-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
             <Lock className="w-3.5 h-3.5 text-emerald-700" />
             <span>Personal investment workspace</span>
           </div>
 
           {/* Heading */}
           <div>
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Create your account</h1>
-            <p className="text-sm text-slate-500 mt-1.5">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+              Create your account
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1 sm:mt-1.5">
               Start with your identity. Add holders and applications after signing in.
             </p>
           </div>
 
           {/* Registration Form - frontend errors strictly below input fields */}
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-4" noValidate>
             <Input
               label="Full name"
               type="text"
+              autoComplete="name"
               required
               disabled={isLoading || isSuccess}
               value={name}
@@ -267,6 +286,9 @@ export const RegisterPage: React.FC = () => {
             <Input
               label="Email address"
               type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
               required
               disabled={isLoading || isSuccess}
               value={email}
@@ -276,10 +298,11 @@ export const RegisterPage: React.FC = () => {
               helperText="We will send bidding confirmations to this email."
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
               <Input
                 label="PAN Number"
                 type="text"
+                autoCapitalize="characters"
                 required
                 maxLength={10}
                 disabled={isLoading || isSuccess}
@@ -290,11 +313,14 @@ export const RegisterPage: React.FC = () => {
                 error={fieldErrors.panNumber}
                 helperText="10 characters (e.g. ABCDE1234F)."
                 placeholder="ABCDE1234F"
+                className="uppercase font-mono"
               />
 
               <Input
                 label="Mobile Number"
                 type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 required
                 maxLength={10}
                 disabled={isLoading || isSuccess}
@@ -314,7 +340,8 @@ export const RegisterPage: React.FC = () => {
 
             <Input
               label="Password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
               required
               disabled={isLoading || isSuccess}
               value={password}
@@ -322,11 +349,22 @@ export const RegisterPage: React.FC = () => {
               error={fieldErrors.password}
               helperText="Min. 8 characters with at least one letter and one number."
               placeholder="••••••••••••"
+              suffixIcon={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="text-slate-400 hover:text-slate-600 focus:outline-none p-0.5"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              }
             />
 
             <Input
               label="Confirm password"
-              type="password"
+              type={showConfirmPassword ? 'text' : 'password'}
+              autoComplete="new-password"
               required
               disabled={isLoading || isSuccess}
               value={confirmPassword}
@@ -336,9 +374,19 @@ export const RegisterPage: React.FC = () => {
               error={fieldErrors.confirmPassword}
               helperText="Re-enter your password to confirm."
               placeholder="••••••••••••"
+              suffixIcon={
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                  className="text-slate-400 hover:text-slate-600 focus:outline-none p-0.5"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              }
             />
 
-            <div className="p-3 bg-slate-50 border border-slate-100 rounded-lg text-xs text-slate-500 leading-relaxed flex items-start gap-2">
+            <div className="p-3 bg-slate-50 border border-slate-100 rounded-lg text-[11px] sm:text-xs text-slate-500 leading-relaxed flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
               <span>
                 By creating an account, you consent to securely storing your identity and investment
@@ -346,7 +394,7 @@ export const RegisterPage: React.FC = () => {
               </span>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-1 sm:pt-2">
               <Button
                 type="submit"
                 variant="primary"
@@ -361,7 +409,7 @@ export const RegisterPage: React.FC = () => {
           </form>
 
           {/* Switch to login */}
-          <div className="pt-2 text-sm text-slate-600 flex items-center gap-1.5">
+          <div className="text-xs sm:text-sm text-slate-600 flex items-center justify-center sm:justify-start gap-1.5">
             <span>Already registered?</span>
             <NavLink
               to="/login"
@@ -373,7 +421,7 @@ export const RegisterPage: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="max-w-md w-full mx-auto pt-8 text-[11px] text-slate-400 leading-relaxed border-t border-slate-100 mt-8">
+        <div className="max-w-md w-full mx-auto pt-5 mt-6 sm:pt-8 sm:mt-8 text-[11px] text-slate-400 leading-relaxed border-t border-slate-100 text-center sm:text-left">
           <div>IPO Manager · Secure identity and investment records</div>
           <div>Your details are used only to manage this workspace.</div>
         </div>

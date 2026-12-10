@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { Search, CheckCircle2, AlertTriangle, AlertCircle, Info, ArrowLeft, RefreshCw } from 'lucide-react';
+import { AlertTriangle, AlertCircle, ArrowLeft, RefreshCw } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { ApplicationStatusCode } from '@/types';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -118,10 +118,10 @@ export const VerifyAllotmentPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Breadcrumb & Navigation */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
           <Link to="/applications" className="hover:text-slate-800 transition-colors">
             Applications
           </Link>
@@ -131,6 +131,19 @@ export const VerifyAllotmentPage: React.FC = () => {
         <PageHeader
           title="Verify & record allotment"
           description="Look up registrar results, record a manual outcome or process a batch for one IPO."
+          className="flex-row items-start sm:items-center justify-between gap-3"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate('/applications')}
+              className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3 shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">Back to Applications</span>
+              <span className="sm:hidden">Back</span>
+            </Button>
+          }
         />
       </div>
 
@@ -239,7 +252,7 @@ export const VerifyAllotmentPage: React.FC = () => {
                   variant="primary"
                   onClick={handleRunLookup}
                   isLoading={isLookingUp}
-                  className="gap-2"
+                  className="gap-2 w-full sm:w-auto"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>Check registrar</span>
@@ -361,20 +374,20 @@ export const VerifyAllotmentPage: React.FC = () => {
       </Card>
 
       {/* Section 2: Manual Allotment Recording & Computed Outcome */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left: Manual Recording Form */}
         <div className="lg:col-span-8">
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-5">
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-5">
               <div>
-                <h3 className="text-base font-semibold text-slate-900">Manual allotment recording</h3>
+                <h3 className="text-sm sm:text-base font-semibold text-slate-900">Manual allotment recording</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Selected application: {activeApp?.dematAccount.holderName} · {activeApp?.lotsApplied} lots / {appliedShares} shares / {formatINR(appliedAmount)}
                 </p>
               </div>
 
               {/* Segmented outcome buttons */}
-              <div className="grid grid-cols-3 gap-2 bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-slate-50 p-1.5 rounded-lg border border-slate-200">
                 {(
                   [
                     { code: 'ALLOTTED', label: 'Allotted' },
@@ -429,20 +442,21 @@ export const VerifyAllotmentPage: React.FC = () => {
                 Allotted means all applied shares. Partial means more than zero but less than applied. Not allotted records zero shares.
               </p>
 
-              <div className="flex items-center gap-3 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:gap-3 pt-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => navigate('/applications')}
+                  className="w-full sm:w-auto sm:order-2"
+                >
+                  Cancel
+                </Button>
                 <Button
                   variant="primary"
                   onClick={handleRecordManual}
                   isLoading={isSubmittingManual}
-                  className="min-w-[150px]"
+                  className="w-full sm:w-auto sm:min-w-[150px] sm:order-1"
                 >
                   Record allotment
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => navigate('/applications')}
-                >
-                  Cancel
                 </Button>
               </div>
             </CardContent>
@@ -512,7 +526,93 @@ export const VerifyAllotmentPage: React.FC = () => {
           subtitle={`Review ${batchAppList.length} application outcomes in one issue. Never mix IPOs in a batch.`}
         />
         <CardContent className="space-y-4">
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          {/* Mobile Batch Cards */}
+          <div className="md:hidden divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+            {batchAppList.map((app) => {
+              const state = batchOutcomes[app.id] || {
+                status: app.status.code,
+                shares: app.sharesAllotted || 0,
+              };
+              const rowAllottedShares =
+                state.status === 'ALLOTTED'
+                  ? app.sharesApplied
+                  : state.status === 'NOT_ALLOTTED'
+                  ? 0
+                  : state.shares;
+              const rowAllottedAmount = rowAllottedShares * capPrice;
+              const rowRefundDue = Math.max(0, app.appliedAmount - rowAllottedAmount);
+
+              return (
+                <div key={app.id} className="p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900 truncate">
+                      <span className="font-mono">{app.referenceNumber}</span> ·{' '}
+                      {app.dematAccount.holderName}
+                    </span>
+                    <span className="text-slate-500 shrink-0">{app.sharesApplied} applied</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={state.status}
+                      onChange={(e) => {
+                        const newStatus = e.target.value as ApplicationStatusCode;
+                        setBatchOutcomes((prev) => ({
+                          ...prev,
+                          [app.id]: {
+                            status: newStatus,
+                            shares:
+                              newStatus === 'ALLOTTED'
+                                ? app.sharesApplied
+                                : newStatus === 'NOT_ALLOTTED'
+                                ? 0
+                                : 100,
+                          },
+                        }));
+                      }}
+                      className="w-full text-xs py-1.5 px-2 border border-slate-200 rounded-lg bg-white text-slate-800 font-medium"
+                    >
+                      <option value="ALLOTTED">Allotted</option>
+                      <option value="PARTIALLY_ALLOTTED">Partially allotted</option>
+                      <option value="NOT_ALLOTTED">Not allotted</option>
+                    </select>
+
+                    {state.status === 'PARTIALLY_ALLOTTED' ? (
+                      <input
+                        type="number"
+                        min={0}
+                        max={app.sharesApplied}
+                        value={rowAllottedShares}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setBatchOutcomes((prev) => ({
+                            ...prev,
+                            [app.id]: {
+                              status: 'PARTIALLY_ALLOTTED',
+                              shares: val,
+                            },
+                          }));
+                        }}
+                        className="w-full text-xs py-1.5 px-2 border border-slate-200 rounded-lg bg-white text-slate-800 font-mono"
+                      />
+                    ) : (
+                      <div className="flex items-center justify-end font-mono font-semibold text-slate-800 px-2">
+                        {rowAllottedShares} shares
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>Allotted {formatINR(rowAllottedAmount)}</span>
+                    <span>Refund {formatINR(rowRefundDue)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                 <tr>
@@ -621,17 +721,19 @@ export const VerifyAllotmentPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 pt-2">
             <Button
               variant="primary"
               onClick={handleBatchConfirm}
               isLoading={isSubmittingBatch}
+              className="w-full sm:w-auto"
             >
               Confirm batch record
             </Button>
             <Button
               variant="secondary"
               onClick={() => handleRunLookup()}
+              className="w-full sm:w-auto"
             >
               Review source results
             </Button>

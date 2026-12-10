@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Info, CheckCircle2, AlertCircle, AlertTriangle, ArrowLeft } from 'lucide-react';
+import { Info, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
-import { formatINR, formatPercent } from '@/utils/formatters';
+import { formatINR } from '@/utils/formatters';
 
 export const RecordSalePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -58,10 +57,10 @@ export const RecordSalePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Breadcrumb & Navigation */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
           <Link to="/applications" className="hover:text-slate-800 transition-colors">
             Applications
           </Link>
@@ -72,7 +71,20 @@ export const RecordSalePage: React.FC = () => {
         </div>
         <PageHeader
           title="Record share sale"
-          description={`${app.ipo.companyName} · ${app.dematAccount.holderName} · ${app.referenceNumber} · Historical scenario after listing`}
+          description={`${app.ipo.companyName} · ${app.dematAccount.holderName} · ${app.referenceNumber}`}
+          className="flex-row items-start sm:items-center justify-between gap-3"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate(`/applications/${app.id}`)}
+              className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3 shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">Back</span>
+              <span className="sm:hidden">Back</span>
+            </Button>
+          }
         />
       </div>
 
@@ -83,8 +95,8 @@ export const RecordSalePage: React.FC = () => {
       )}
 
       {/* Historical Scenario Callout */}
-      <div className="bg-sky-50 border border-sky-200 rounded-lg p-4 flex items-start gap-3 text-sky-950">
-        <Info className="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />
+      <div className="bg-sky-50 border border-sky-200 rounded-lg p-3.5 sm:p-4 flex items-start gap-2.5 sm:gap-3 text-sky-950">
+        <Info className="w-4 h-4 sm:w-5 sm:h-5 text-sky-600 shrink-0 mt-0.5" />
         <div className="text-xs space-y-1">
           <div className="font-semibold text-sky-900">Historical scenario · 09 Oct 2026</div>
           <div className="text-sky-800 leading-relaxed">
@@ -94,26 +106,32 @@ export const RecordSalePage: React.FC = () => {
       </div>
 
       {/* Main 2-Column Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Column: Allotted Holding & Sale Details */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
           {/* Card 1: Allotted Holding */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-5">
-              <h3 className="text-base font-semibold text-slate-900">Allotted holding</h3>
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-5">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">Allotted holding</h3>
 
-              <div className="grid grid-cols-3 gap-4 pb-4 border-b border-slate-100">
+              <div className="grid grid-cols-3 gap-2 sm:gap-4 pb-3.5 sm:pb-4 border-b border-slate-100">
                 <div>
-                  <div className="text-xs text-slate-500 font-medium">Allotted shares</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">{allottedShares}</div>
+                  <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Allotted</div>
+                  <div className="text-base sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1">
+                    {allottedShares} sh
+                  </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500 font-medium">Allotted investment</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">{formatINR(allottedInvestment)}</div>
+                  <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Investment</div>
+                  <div className="text-base sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
+                    {formatINR(allottedInvestment)}
+                  </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500 font-medium">Issue cap price</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">₹{capPrice}</div>
+                  <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Cap price</div>
+                  <div className="text-base sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1">
+                    ₹{capPrice}
+                  </div>
                 </div>
               </div>
 
@@ -140,10 +158,10 @@ export const RecordSalePage: React.FC = () => {
 
           {/* Card 2: Sale Details Form */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-5">
-              <h3 className="text-base font-semibold text-slate-900">Sale details</h3>
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-5">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">Sale details</h3>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
+              <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
@@ -196,22 +214,23 @@ export const RecordSalePage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:gap-3 pt-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => navigate(`/applications/${app.id}`)}
+                    className="w-full sm:w-auto sm:order-2"
+                  >
+                    Cancel
+                  </Button>
                   <Button
                     type="submit"
                     variant="primary"
                     disabled={salePrice <= 0 || isSubmitting}
                     isLoading={isSubmitting}
-                    className="min-w-[130px]"
+                    className="w-full sm:w-auto sm:min-w-[130px] sm:order-1"
                   >
                     Save sale
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => navigate(`/applications/${app.id}`)}
-                  >
-                    Cancel
                   </Button>
                 </div>
               </form>
@@ -220,10 +239,10 @@ export const RecordSalePage: React.FC = () => {
         </div>
 
         {/* Right Column: Return Preview & Settlement Prompt */}
-        <div className="lg:col-span-4 space-y-6">
+        <div className="lg:col-span-4 space-y-4 sm:space-y-6">
           {/* Return Preview Card */}
           <Card className="bg-[#f0f9f5] border-emerald-200">
-            <CardContent className="p-6 space-y-4">
+            <CardContent className="p-4 sm:p-6 space-y-3.5 sm:space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">Return preview</h3>
                 <div className="text-xs text-emerald-800 font-mono mt-0.5">

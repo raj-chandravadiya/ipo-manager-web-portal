@@ -21,7 +21,6 @@ export { IpoDetailPage } from './IpoDetailPage';
 // Re-export completed Phase 5 pages
 export { ApplicationsPage } from './ApplicationsPage';
 export { NewApplicationPage } from './NewApplicationPage';
-export { BulkApplicationsPage } from './BulkApplicationsPage';
 export { ApplicationDetailPage } from './ApplicationDetailPage';
 
 // Re-export completed Phase 6 pages

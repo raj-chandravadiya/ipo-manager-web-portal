@@ -156,24 +156,24 @@ export const NewApplicationModal: React.FC<NewApplicationModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
       onClick={() => !loading && onClose()}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+        className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ================= MODAL HEADER ================= */}
-        <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-emerald-50/50 via-slate-50 to-white flex-shrink-0">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#0e4b3e] text-white flex items-center justify-center shadow-xs flex-shrink-0">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-5 border-b border-slate-100 flex items-center justify-between gap-3 bg-gradient-to-r from-emerald-50/50 via-slate-50 to-white flex-shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#0e4b3e] text-white flex items-center justify-center shadow-xs flex-shrink-0">
               <Plus className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
                 New Application
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
                 Apply for an open IPO and configure bidding details
               </p>
             </div>
@@ -182,7 +182,7 @@ export const NewApplicationModal: React.FC<NewApplicationModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer disabled:opacity-50 shrink-0"
             aria-label="Close dialog"
           >
             <X className="w-5 h-5" />
@@ -190,7 +190,7 @@ export const NewApplicationModal: React.FC<NewApplicationModalProps> = ({
         </div>
 
         {/* ================= FORM BODY ================= */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
           {/* Error Message Alert */}
           {errorMessage && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2.5 text-xs text-rose-800 animate-in fade-in">
@@ -269,7 +269,7 @@ export const NewApplicationModal: React.FC<NewApplicationModalProps> = ({
             <label className="block text-xs font-semibold text-slate-700">
               Category <span className="text-rose-500">*</span>
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { code: 'RETAIL' as const, label: 'Retail', desc: '≤ ₹2 Lakh' },
                 { code: 'SHNI' as const, label: 'sHNI', desc: '₹2L – ₹10L' },
@@ -364,19 +364,19 @@ export const NewApplicationModal: React.FC<NewApplicationModalProps> = ({
           </div>
 
           {/* ================= ACTIONS ================= */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 flex-shrink-0">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-slate-100 flex-shrink-0">
             <button
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-6 py-2.5 rounded-xl text-sm font-semibold bg-[#0e4b3e] hover:bg-[#09352c] text-white shadow-sm transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl text-sm font-semibold bg-[#0e4b3e] hover:bg-[#09352c] text-white shadow-sm transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>

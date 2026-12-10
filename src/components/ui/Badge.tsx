@@ -55,3 +55,24 @@ export function getStatusBadge(status: string | null | undefined) {
   }
   return <Badge variant="slate">{status}</Badge>;
 }
+
+export function getApplicationStatusVariant(
+  code?: string,
+): 'green' | 'amber' | 'slate' | 'blue' | 'red' {
+  switch ((code || '').toUpperCase()) {
+    case 'SETTLED':
+      return 'green';
+    case 'LISTED':
+      return 'blue';
+    case 'ALLOTMENT':
+    case 'ALLOTTED':
+    case 'PARTIALLY_ALLOTTED':
+      return 'amber';
+    case 'NOT_ALLOTTED':
+      return 'red';
+    case 'CLOSED':
+      return 'slate';
+    default:
+      return 'blue';
+  }
+}

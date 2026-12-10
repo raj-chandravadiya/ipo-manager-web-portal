@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronDown, HelpCircle } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -30,6 +30,7 @@ export const AddDematAccountPage: React.FC = () => {
 
   // Submission & Backend notification state (rendered in upper-right toast)
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showMobileGuide, setShowMobileGuide] = useState(false);
   const [toast, setToast] = useState<{
     isOpen: boolean;
     variant: 'error' | 'success';
@@ -149,8 +150,48 @@ export const AddDematAccountPage: React.FC = () => {
     }
   };
 
+  const renderOwnershipGuideContent = () => (
+    <div className="space-y-4 sm:space-y-5">
+      {/* 1. Self */}
+      <div className="space-y-1.5">
+        <div className="inline-flex items-center gap-1.5">
+          <Badge variant="brand" size="sm">
+            Self
+          </Badge>
+        </div>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          This account is automatically created once you have registered for this portal. Only one primary Self account is maintained per workspace.
+        </p>
+      </div>
+
+      {/* 2. Family / Friend */}
+      <div className="border-t border-slate-100 pt-3.5 sm:pt-4 space-y-1.5">
+        <div className="inline-flex items-center gap-1.5">
+          <Badge variant="blue" size="sm">
+            Family / Friend
+          </Badge>
+        </div>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          For family members or friends whose IPO applications you manage with their consent. A unique legal PAN and contact mobile number are required.
+        </p>
+      </div>
+
+      {/* 3. Third Party */}
+      <div className="border-t border-slate-100 pt-3.5 sm:pt-4 space-y-1.5">
+        <div className="inline-flex items-center gap-1.5">
+          <Badge variant="slate" size="sm">
+            Third Party
+          </Badge>
+        </div>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          This is the identity of the person who has multiple accounts in their circle. Only their name and contact mobile number are required; no permanent PAN is stored.
+        </p>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Upper-right Pop-up Toast for Backend Error / Success Notifications */}
       <Toast
         isOpen={toast.isOpen}
@@ -163,7 +204,7 @@ export const AddDematAccountPage: React.FC = () => {
 
       {/* Breadcrumb & Navigation */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
           <Link to="/demat-accounts" className="hover:text-slate-800 transition-colors font-medium">
             Demate Accounts
           </Link>
@@ -171,37 +212,37 @@ export const AddDematAccountPage: React.FC = () => {
           <span className="text-slate-900 font-medium">Add Demat account</span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <PageHeader
-            title="Add Demat account"
-            description="Create a holder identity for applications and payment references."
-          />
-          <div>
+        <PageHeader
+          title="Add Demat account"
+          description="Create a holder identity for applications and payment references."
+          className="flex-row items-start sm:items-center justify-between gap-3"
+          actions={
             <Button
               variant="secondary"
               size="sm"
               onClick={() => navigate('/demat-accounts')}
-              className="flex items-center gap-1.5 shadow-2xs font-semibold"
+              className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3 shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Back to Demat Accounts</span>
+              <span className="hidden sm:inline">Back to Demat Accounts</span>
+              <span className="sm:hidden">Back</span>
             </Button>
-          </div>
-        </div>
+          }
+        />
       </div>
 
       {/* Main 2-Column Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Column: Form */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-6">
-              {/* Holder type selection: small and precise (Requirement 1 & 3) */}
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-6">
+              {/* Holder type selection */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-700">
                   Holder type <span className="text-rose-500">*</span>
                 </label>
-                <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 shadow-xs">
+                <div className="grid grid-cols-2 sm:inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 shadow-xs w-full sm:w-auto">
                   {[
                     { code: 'FAMILY_FRIEND' as const, label: 'Family / Friend' },
                     { code: 'THIRD_PARTY' as const, label: 'Third Party' },
@@ -222,7 +263,7 @@ export const AddDematAccountPage: React.FC = () => {
                             return next;
                           });
                         }}
-                        className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                        className={`px-3 sm:px-4 py-2 sm:py-1.5 text-xs font-semibold rounded-lg transition-all text-center ${
                           isActive
                             ? 'bg-white text-[#0e4b3e] shadow-xs border border-emerald-100 font-bold'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
@@ -235,124 +276,99 @@ export const AddDematAccountPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Form Inputs (Requirement 5: FE validation shown strictly below input box) */}
-              <form onSubmit={handleSubmit} className="space-y-5 pt-2">
-                {holderType === 'FAMILY_FRIEND' ? (
-                  <>
-                    <Input
-                      label="Holder name *"
-                      value={holderName}
-                      onChange={(e) => handleFieldChange('holderName', e.target.value, setHolderName)}
-                      placeholder="e.g. Pooja Sharma"
-                      error={fieldErrors.holderName}
-                      className="bg-white"
-                    />
+              {/* Form Inputs */}
+              <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5 pt-1 sm:pt-2">
+                <Input
+                  label="Holder name *"
+                  value={holderName}
+                  onChange={(e) => handleFieldChange('holderName', e.target.value, setHolderName)}
+                  placeholder={holderType === 'FAMILY_FRIEND' ? 'e.g. Pooja Sharma' : 'e.g. Sneha Desai'}
+                  error={fieldErrors.holderName}
+                  className="bg-white"
+                />
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <Input
-                        label="PAN *"
-                        value={panNumber}
-                        onChange={(e) => handleFieldChange('panNumber', e.target.value.toUpperCase(), setPanNumber)}
-                        placeholder="10-digit PAN (e.g. ABCDE1234F)"
-                        error={fieldErrors.panNumber}
-                        className="bg-white uppercase font-mono"
-                      />
-                      <Input
-                        label="Mobile *"
-                        value={mobileNumber}
-                        onChange={(e) => handleFieldChange('mobileNumber', e.target.value, setMobileNumber)}
-                        placeholder="10-digit mobile"
-                        error={fieldErrors.mobileNumber}
-                        className="bg-white"
-                      />
-                    </div>
-                  </>
-                ) : (
-                  /* Third Party form: name and mobile only */
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className={`grid grid-cols-1 ${holderType === 'FAMILY_FRIEND' ? 'md:grid-cols-2' : ''} gap-4`}>
+                  {holderType === 'FAMILY_FRIEND' && (
                     <Input
-                      label="Holder name *"
-                      value={holderName}
-                      onChange={(e) => handleFieldChange('holderName', e.target.value, setHolderName)}
-                      placeholder="e.g. Sneha Desai"
-                      error={fieldErrors.holderName}
-                      className="bg-white"
+                      label="PAN *"
+                      value={panNumber}
+                      maxLength={10}
+                      autoCapitalize="characters"
+                      onChange={(e) =>
+                        handleFieldChange('panNumber', e.target.value.toUpperCase(), setPanNumber)
+                      }
+                      placeholder="e.g. ABCDE1234F"
+                      error={fieldErrors.panNumber}
+                      className="bg-white uppercase font-mono"
                     />
-                    <Input
-                      label="Mobile *"
-                      value={mobileNumber}
-                      onChange={(e) => handleFieldChange('mobileNumber', e.target.value, setMobileNumber)}
-                      placeholder="10-digit mobile"
-                      error={fieldErrors.mobileNumber}
-                      className="bg-white"
-                    />
-                  </div>
-                )}
+                  )}
+                  <Input
+                    label="Mobile *"
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={10}
+                    value={mobileNumber}
+                    onChange={(e) => handleFieldChange('mobileNumber', e.target.value, setMobileNumber)}
+                    placeholder="10-digit mobile"
+                    error={fieldErrors.mobileNumber}
+                    className="bg-white"
+                  />
+                </div>
 
                 {/* Submit and Cancel Actions */}
-                <div className="flex items-center gap-3 pt-4 border-t border-slate-100">
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    isLoading={isSubmitting}
-                    className="min-w-[140px]"
-                  >
-                    Add Demat account
-                  </Button>
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:gap-3 pt-3 sm:pt-4 border-t border-slate-100">
                   <Button
                     type="button"
                     variant="secondary"
                     onClick={() => navigate('/demat-accounts')}
+                    className="w-full sm:w-auto sm:order-2"
                   >
                     Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    isLoading={isSubmitting}
+                    className="w-full sm:w-auto sm:min-w-[140px] sm:order-1"
+                  >
+                    Add Demat account
                   </Button>
                 </div>
               </form>
             </CardContent>
           </Card>
+
+          {/* Mobile Collapsible Ownership Guide */}
+          <div className="lg:hidden bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowMobileGuide((prev) => !prev)}
+              className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <span className="inline-flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-[#0e4b3e]" />
+                <span>Ownership guide (Self, Family / Friend, Third Party)</span>
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-400 transition-transform ${
+                  showMobileGuide ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+            {showMobileGuide && (
+              <div className="px-4 pb-4 pt-2 border-t border-slate-100">
+                {renderOwnershipGuideContent()}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Right Column: Ownership Guide (Requirement 7) */}
-        <div className="lg:col-span-4 space-y-6">
+        {/* Right Column: Ownership Guide (Desktop) */}
+        <div className="hidden lg:block lg:col-span-4 space-y-6">
           <Card>
             <CardContent className="p-6 space-y-5">
               <h3 className="text-sm font-semibold text-slate-900">Ownership guide</h3>
-
-              {/* 1. Self */}
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5">
-                  <Badge variant="brand" size="sm">
-                    Self
-                  </Badge>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  This account is automatically created once you have registered for this portal. Only one primary Self account is maintained per workspace.
-                </p>
-              </div>
-
-              {/* 2. Family / Friend */}
-              <div className="border-t border-slate-100 pt-4 space-y-1.5">
-                <div className="inline-flex items-center gap-1.5">
-                  <Badge variant="blue" size="sm">
-                    Family / Friend
-                  </Badge>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  For family members or friends whose IPO applications you manage with their consent. A unique legal PAN and contact mobile number are required.
-                </p>
-              </div>
-
-              {/* 3. Third Party */}
-              <div className="border-t border-slate-100 pt-4 space-y-1.5">
-                <div className="inline-flex items-center gap-1.5">
-                  <Badge variant="slate" size="sm">
-                    Third Party
-                  </Badge>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  This is the identity of the person who has multiple accounts in their circle. Only their name and contact mobile number are required; no permanent PAN is stored.
-                </p>
-              </div>
+              {renderOwnershipGuideContent()}
             </CardContent>
           </Card>
         </div>

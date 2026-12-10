@@ -1,8 +1,7 @@
 import React from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ExternalLink, CheckCircle2, Clock, AlertTriangle, Info, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Info, ArrowLeft } from 'lucide-react';
 import { useData } from '@/context/DataContext';
-import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -42,11 +41,11 @@ export const ApplicationDetailPage: React.FC = () => {
     : '02 Oct 2026';
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-8 sm:pb-12">
       {/* Breadcrumb & Navigation */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-          <Link to="/applications" className="hover:text-slate-800 transition-colors">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+          <Link to="/applications" className="hover:text-slate-800 transition-colors font-medium">
             Applications
           </Link>
           <span>/</span>
@@ -55,36 +54,47 @@ export const ApplicationDetailPage: React.FC = () => {
           <span className="text-slate-900 font-medium">{app.referenceNumber}</span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {app.ipo.companyName} · {app.dematAccount.holderName}
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
+                {app.ipo.companyName} · {app.dematAccount.holderName}
+              </h1>
+              <Badge
+                variant={
+                  isAllotted ? 'green' : isPartiallyAllotted ? 'amber' : isPending ? 'blue' : 'slate'
+                }
+                size="sm"
+              >
+                {app.status.displayName}
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 sm:mt-1">
               {app.referenceNumber} · {app.applicationType.displayName} · Created {formattedDate}, 11:20 IST
             </p>
           </div>
-          <div>
-            <Badge
-              variant={
-                isAllotted ? 'green' : isPartiallyAllotted ? 'amber' : isPending ? 'blue' : 'slate'
-              }
-              size="md"
-            >
-              {app.status.displayName}
-            </Badge>
-          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate('/applications')}
+            className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3 shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Back to Applications</span>
+            <span className="sm:hidden">Back</span>
+          </Button>
         </div>
       </div>
 
       {/* Card 1: Application Lifecycle Tracker */}
       <Card>
-        <CardContent className="p-6 md:p-8 space-y-4">
-          <h3 className="text-base font-semibold text-slate-900">Application lifecycle</h3>
+        <CardContent className="p-4 sm:p-6 md:p-8 space-y-3 sm:space-y-4">
+          <h3 className="text-sm sm:text-base font-semibold text-slate-900">Application lifecycle</h3>
 
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-3">
             {/* Step 1: Bid Created */}
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-1">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 sm:p-3.5 space-y-1">
               <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
                 Complete
               </span>
@@ -93,7 +103,7 @@ export const ApplicationDetailPage: React.FC = () => {
             </div>
 
             {/* Step 2: Allotment Recorded */}
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-1">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 sm:p-3.5 space-y-1">
               <span
                 className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
                   isAllotted || isPartiallyAllotted
@@ -110,7 +120,7 @@ export const ApplicationDetailPage: React.FC = () => {
             </div>
 
             {/* Step 3: Listing */}
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-1">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 sm:p-3.5 space-y-1">
               <span className="text-[10px] font-semibold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
                 Upcoming
               </span>
@@ -119,7 +129,7 @@ export const ApplicationDetailPage: React.FC = () => {
             </div>
 
             {/* Step 4: Share Sale */}
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-1">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 sm:p-3.5 space-y-1">
               <span className="text-[10px] font-semibold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
                 {app.salePrice ? 'Complete' : 'Locked'}
               </span>
@@ -130,7 +140,7 @@ export const ApplicationDetailPage: React.FC = () => {
             </div>
 
             {/* Step 5: Settlement */}
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-1">
+            <div className="col-span-2 md:col-span-1 bg-slate-50 border border-slate-200 rounded-lg p-3 sm:p-3.5 space-y-1">
               <span
                 className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
                   app.settlementStatus.code === 'SETTLED'
@@ -152,13 +162,13 @@ export const ApplicationDetailPage: React.FC = () => {
       </Card>
 
       {/* Main 2-Column Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Column: Linked Bid Details & Financial Record */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
           {/* Card 2: Linked Bid Details */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-4">
-              <h3 className="text-base font-semibold text-slate-900">Linked bid details</h3>
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-3 sm:space-y-4">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">Linked bid details</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-xs">
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
@@ -217,10 +227,44 @@ export const ApplicationDetailPage: React.FC = () => {
 
           {/* Card 3: Bid and Financial Record Table */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-4">
-              <h3 className="text-base font-semibold text-slate-900">Bid and financial record</h3>
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-3 sm:space-y-4">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">Bid and financial record</h3>
 
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
+              {/* Mobile Compact Grouped Summary */}
+              <div className="md:hidden divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white text-xs">
+                <div className="px-3.5 py-2.5 space-y-1">
+                  <div className="font-semibold text-slate-700">Bid Calculation</div>
+                  <div className="text-slate-900 font-medium">
+                    {app.lotsApplied} lot × {app.ipo.lotSize} shares · ₹{app.ipo.maxPrice} cap price
+                  </div>
+                  <div className="text-slate-600">
+                    {formatINR(app.appliedAmount)} applied · {formatINR(app.actualFundedAmount)} funded
+                  </div>
+                </div>
+                <div className="px-3.5 py-2.5 space-y-1">
+                  <div className="font-semibold text-slate-700">Allotment &amp; Refund</div>
+                  <div className="text-emerald-800 font-semibold">
+                    {app.sharesAllotted} / {app.sharesApplied} shares · {formatINR(app.allottedAmount)} allotted
+                  </div>
+                  <div className="text-slate-600">
+                    Refund: {app.refundAmount > 0 ? formatINR(app.refundAmount) : '₹0 due'}
+                  </div>
+                </div>
+                <div className="px-3.5 py-2.5 space-y-1">
+                  <div className="font-semibold text-slate-700">Sale &amp; Return</div>
+                  <div className="text-slate-800">
+                    {app.salePrice ? `${formatINR(app.salePrice)} / share` : 'Not recorded'}
+                    {app.grossRevenue ? ` · ${formatINR(app.grossRevenue)}` : ''}
+                  </div>
+                  <div className="text-slate-600">
+                    {app.netProfit ? `Net profit ${formatINR(app.netProfit)}` : 'Gross / net profit —'} ·{' '}
+                    {app.commissionRate > 0 ? `${app.commissionRate}% comm.` : 'No commission'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                     <tr>
@@ -297,8 +341,8 @@ export const ApplicationDetailPage: React.FC = () => {
 
           {/* Card 4: Activity Trail */}
           <Card>
-            <CardContent className="p-6 md:p-8 space-y-4">
-              <h3 className="text-base font-semibold text-slate-900">Activity trail</h3>
+            <CardContent className="p-4 sm:p-6 md:p-8 space-y-3 sm:space-y-4">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">Activity trail</h3>
 
               <div className="space-y-3 text-xs">
                 <div className="flex items-start justify-between py-2 border-b border-slate-100">
@@ -323,10 +367,10 @@ export const ApplicationDetailPage: React.FC = () => {
         </div>
 
         {/* Right Column: Actions & Batch Allotment */}
-        <div className="lg:col-span-4 space-y-6">
+        <div className="lg:col-span-4 space-y-4 sm:space-y-6">
           {/* Card 5: Available Actions */}
           <Card>
-            <CardContent className="p-6 space-y-4">
+            <CardContent className="p-4 sm:p-6 space-y-3.5 sm:space-y-4">
               <h3 className="text-sm font-semibold text-slate-900">Available actions</h3>
 
               <div className="space-y-2">
@@ -406,7 +450,7 @@ export const ApplicationDetailPage: React.FC = () => {
 
           {/* Card 6: Batch Allotment */}
           <Card>
-            <CardContent className="p-6 space-y-3">
+            <CardContent className="p-4 sm:p-6 space-y-3">
               <h3 className="text-sm font-semibold text-slate-900">Batch allotment</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Record outcomes for multiple applications in one IPO-scoped workspace.

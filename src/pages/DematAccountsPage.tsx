@@ -249,9 +249,9 @@ export const DematAccountsPage: React.FC = () => {
         }
       />
 
-      {/* Main Table Card - Top counters & Holder Directory header removed as requested */}
-      <Card>
-        <CardContent className="p-4 md:p-6 space-y-4 md:space-y-5">
+      {/* Main Table Card - Outer box removed on mobile so cards span full width */}
+      <Card className="bg-transparent border-0 shadow-none md:bg-white md:border md:border-surface-border md:shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <CardContent className="p-0 md:p-6 space-y-4 md:space-y-5">
           <div ref={menuContainerRef} className="space-y-4 md:space-y-5">
             {/* Mobile Compact Toolbar */}
             <div className="md:hidden space-y-3">
@@ -747,11 +747,11 @@ export const DematAccountsPage: React.FC = () => {
       {/* Delete Confirmation Modal (Yes / No) */}
       {accountToDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
           onClick={() => !isDeleting && setAccountToDelete(null)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in zoom-in-95 duration-150"
+            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -782,13 +782,14 @@ export const DematAccountsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => setAccountToDelete(null)}
                 disabled={isDeleting}
+                className="w-full sm:w-auto"
               >
                 No, Cancel
               </Button>
@@ -798,7 +799,7 @@ export const DematAccountsPage: React.FC = () => {
                 size="sm"
                 onClick={handleConfirmDelete}
                 isLoading={isDeleting}
-                className="bg-red-600 hover:bg-red-700 text-white font-semibold"
+                className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white font-semibold"
               >
                 Yes, Delete
               </Button>

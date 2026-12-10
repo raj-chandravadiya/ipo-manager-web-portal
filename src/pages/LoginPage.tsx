@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { Lock, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Lock, ArrowRight, ShieldCheck, TrendingUp, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -38,6 +38,7 @@ export const LoginPage: React.FC = () => {
   // UI state
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Guard so registration redirect message only fires once
   const hasHandledRedirectMessage = useRef(false);
@@ -186,7 +187,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-screen flex bg-surface-ground">
+    <div className="min-h-[100dvh] w-full flex bg-surface-ground overflow-x-hidden">
       {/* Upper-right Pop-up Toast for all Backend Errors & Success */}
       <Toast
         isOpen={toast.isOpen}
@@ -201,18 +202,34 @@ export const LoginPage: React.FC = () => {
       <AuthBrandingPanel />
 
       {/* Right form container */}
-      <div className="w-full lg:w-1/2 flex flex-col justify-between p-6 sm:p-12 lg:p-16 overflow-y-auto">
-        <div className="max-w-md w-full mx-auto my-auto space-y-6">
-          {/* Header pill */}
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
+      <div className="w-full lg:w-1/2 flex flex-col justify-between p-5 sm:p-10 lg:p-16 overflow-y-auto">
+        <div className="max-w-md w-full mx-auto my-auto space-y-5 sm:space-y-6">
+          {/* Mobile Brand Header (hidden on lg where left panel is visible) */}
+          <div className="lg:hidden flex items-center justify-between gap-2 pb-1">
+            <div className="inline-flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#06261f] border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-xs">
+                <TrendingUp className="w-4 h-4" />
+              </div>
+              <span className="font-bold text-lg text-slate-900 tracking-tight">IPO Manager</span>
+            </div>
+            <div className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+              <Lock className="w-3 h-3 text-emerald-700" />
+              <span>Secure</span>
+            </div>
+          </div>
+
+          {/* Desktop Header pill */}
+          <div className="hidden lg:inline-flex items-center gap-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
             <Lock className="w-3.5 h-3.5 text-emerald-700" />
             <span>Personal investment workspace</span>
           </div>
 
           {/* Heading */}
           <div>
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Welcome back</h1>
-            <p className="text-sm text-slate-500 mt-1.5">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+              Welcome back
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1 sm:mt-1.5">
               Sign in to keep your investment records in perspective.
             </p>
           </div>
@@ -222,6 +239,9 @@ export const LoginPage: React.FC = () => {
             <Input
               label="Email address"
               type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
               required
               disabled={isLoading || isSuccess}
               value={email}
@@ -233,16 +253,27 @@ export const LoginPage: React.FC = () => {
 
             <Input
               label="Password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
               required
               disabled={isLoading || isSuccess}
               value={password}
               onChange={(e) => handleFieldChange('password', e.target.value, setPassword)}
               error={fieldErrors.password}
               placeholder="Enter your password"
+              suffixIcon={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="text-slate-400 hover:text-slate-600 focus:outline-none p-0.5"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              }
             />
 
-            <div className="pt-2">
+            <div className="pt-1 sm:pt-2">
               <Button
                 type="submit"
                 variant="primary"
@@ -257,7 +288,7 @@ export const LoginPage: React.FC = () => {
           </form>
 
           {/* Switch to register */}
-          <div className="pt-2 text-sm text-slate-600 flex items-center gap-1.5">
+          <div className="text-xs sm:text-sm text-slate-600 flex items-center justify-center sm:justify-start gap-1.5">
             <span>New to IPO Manager?</span>
             <NavLink
               to="/register"
@@ -268,7 +299,7 @@ export const LoginPage: React.FC = () => {
           </div>
 
           {/* Session privacy notice */}
-          <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-100 flex items-start gap-3 text-xs text-slate-600">
+          <div className="p-3 sm:p-4 rounded-xl bg-blue-50/60 border border-blue-100 flex items-start gap-2.5 sm:gap-3 text-xs text-slate-600">
             <ShieldCheck className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
             <div>
               <span className="font-semibold text-slate-900 block mb-0.5">
@@ -280,7 +311,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="max-w-md w-full mx-auto pt-8 text-[11px] text-slate-400 leading-relaxed border-t border-slate-100 mt-8">
+        <div className="max-w-md w-full mx-auto pt-5 mt-6 sm:pt-8 sm:mt-8 text-[11px] text-slate-400 leading-relaxed border-t border-slate-100 text-center sm:text-left">
           <div>IPO Manager · Secure identity and investment records</div>
           <div>Your details are used only to manage this workspace.</div>
         </div>

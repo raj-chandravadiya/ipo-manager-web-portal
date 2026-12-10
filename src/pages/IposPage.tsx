@@ -367,9 +367,9 @@ export const IposPage: React.FC = () => {
         description="Track upcoming issues, bidding windows and allotment dates in one place."
       />
 
-      {/* Main Table Card - No 'Market Directory' title or capture subtitle */}
-      <Card>
-        <CardContent className="p-4 md:p-6 space-y-4 md:space-y-5">
+      {/* Main Table Card - Outer box removed on mobile so cards span full width */}
+      <Card className="bg-transparent border-0 shadow-none md:bg-white md:border md:border-surface-border md:shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <CardContent className="p-0 md:p-6 space-y-4 md:space-y-5">
           <div ref={menuContainerRef} className="space-y-4 md:space-y-5">
           {/* Mobile Compact Toolbar */}
           <div className="md:hidden space-y-3">
@@ -575,7 +575,6 @@ export const IposPage: React.FC = () => {
               </div>
             ) : (
               ipos.map((ipo) => {
-                const minInvestment = (ipo.maxPrice || 0) * (ipo.lotSize || 1);
                 const segmentLabel =
                   ipo.ipoType?.code === 'MAIN_BOARD'
                     ? 'Mainboard'
@@ -605,6 +604,33 @@ export const IposPage: React.FC = () => {
                   (gmpPct !== null && gmpPct > 0) || (gmpVal !== null && gmpVal > 0);
                 const isGmpNegative =
                   (gmpPct !== null && gmpPct < 0) || (gmpVal !== null && gmpVal < 0);
+
+                const listPriceVal =
+                  ipo.listingPrice !== null && ipo.listingPrice !== undefined
+                    ? Number(ipo.listingPrice)
+                    : null;
+                const listPctVal =
+                  listPriceVal !== null
+                    ? ipo.listingPercentage !== null && ipo.listingPercentage !== undefined
+                      ? Number(ipo.listingPercentage)
+                      : ipo.maxPrice > 0
+                      ? ((listPriceVal - ipo.maxPrice) / ipo.maxPrice) * 100
+                      : null
+                    : null;
+
+                const cmpPriceVal =
+                  ipo.currentPrice !== null && ipo.currentPrice !== undefined
+                    ? Number(ipo.currentPrice)
+                    : null;
+                const cmpPctVal =
+                  cmpPriceVal !== null
+                    ? ipo.currentPercentage !== null && ipo.currentPercentage !== undefined
+                      ? Number(ipo.currentPercentage)
+                      : ipo.maxPrice > 0
+                      ? ((cmpPriceVal - ipo.maxPrice) / ipo.maxPrice) * 100
+                      : null
+                    : null;
+
                 const isMenuOpen = activeMenuId === ipo.id;
 
                 return (
@@ -691,17 +717,45 @@ export const IposPage: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Middle row: Price · Lot · Min investment (no unnecessary titles) */}
+                    {/* Middle row: Price · Lot | Issue Size (or Listing Price & % for LISTED) */}
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-slate-800 truncate">
-                        ₹{ipo.minPrice}–{ipo.maxPrice} · {(ipo.lotSize || 0).toLocaleString('en-IN')} sh
+                        ₹{ipo.minPrice}–{ipo.maxPrice} · {(ipo.lotSize || 0).toLocaleString('en-IN')} shares
                       </span>
-                      <span className="shrink-0 font-semibold text-slate-900">
-                        {formatCurrency(minInvestment)}
-                      </span>
+                      {statusFilter === 'LISTED' && ENABLE_IPO_PREMIUM_DATA ? (
+                        listPriceVal !== null ? (
+                          <span className="shrink-0">
+                            <span className="font-medium text-slate-500">List</span>{' '}
+                            <span
+                              className={`font-semibold ${
+                                listPctVal !== null
+                                  ? listPctVal >= 0
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-600'
+                                  : 'text-slate-900'
+                              }`}
+                            >
+                              ₹{listPriceVal}
+                              {listPctVal !== null
+                                ? ` (${listPctVal > 0 ? '+' : ''}${listPctVal.toFixed(1)}%)`
+                                : ''}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="shrink-0 font-semibold text-slate-900">—</span>
+                        )
+                      ) : (
+                        <span className="shrink-0 font-semibold text-slate-900">
+                          {ipo.issueSize !== null &&
+                          ipo.issueSize !== undefined &&
+                          Number(ipo.issueSize) > 0
+                            ? `₹${Number(ipo.issueSize).toLocaleString('en-IN')} Cr`
+                            : '—'}
+                        </span>
+                      )}
                     </div>
 
-                    {/* Bottom row: Issue window + Allotment/List date + Optional GMP/List */}
+                    {/* Bottom row: Issue window + Allotment/List date | GMP (or Current & % for LISTED) */}
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                       <span className="truncate">
                         {formatShortDate(ipo.openDate)}–{formatShortDate(ipo.closeDate)} ·{' '}
@@ -710,25 +764,47 @@ export const IposPage: React.FC = () => {
                           : `List ${formatShortDate(ipo.listingDate)}`}
                       </span>
                       {ENABLE_IPO_PREMIUM_DATA && (
-                        <span
-                          className={`shrink-0 font-semibold ${
-                            statusFilter === 'LISTED'
-                              ? 'text-slate-800'
-                              : isGmpPositive
-                              ? 'text-emerald-700'
-                              : isGmpNegative
-                              ? 'text-red-600'
-                              : 'text-slate-700'
-                          }`}
-                        >
-                          {statusFilter === 'LISTED'
-                            ? ipo.listingPrice !== null && ipo.listingPrice !== undefined
-                              ? `List ₹${Number(ipo.listingPrice)}`
-                              : '—'
-                            : gmpVal !== null
-                            ? `GMP ₹${gmpVal}${gmpPct !== null ? ` (${gmpPct > 0 ? '+' : ''}${gmpPct.toFixed(0)}%)` : ''}`
-                            : '—'}
-                        </span>
+                        statusFilter === 'LISTED' ? (
+                          cmpLoadingIds[ipo.id] ? (
+                            <span className="shrink-0 inline-flex items-center gap-1 text-slate-400">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            </span>
+                          ) : cmpPriceVal !== null ? (
+                            <span className="shrink-0">
+                              <span className="font-medium text-slate-500">Current</span>{' '}
+                              <span
+                                className={`font-semibold ${
+                                  cmpPctVal !== null
+                                    ? cmpPctVal >= 0
+                                      ? 'text-emerald-700'
+                                      : 'text-rose-600'
+                                    : 'text-slate-700'
+                                }`}
+                              >
+                                ₹{cmpPriceVal}
+                                {cmpPctVal !== null
+                                  ? ` (${cmpPctVal > 0 ? '+' : ''}${cmpPctVal.toFixed(1)}%)`
+                                  : ''}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="shrink-0 font-semibold text-slate-700">—</span>
+                          )
+                        ) : (
+                          <span
+                            className={`shrink-0 font-semibold ${
+                              isGmpPositive
+                                ? 'text-emerald-700'
+                                : isGmpNegative
+                                ? 'text-rose-600'
+                                : 'text-slate-700'
+                            }`}
+                          >
+                            {gmpVal !== null
+                              ? `GMP ₹${gmpVal}${gmpPct !== null ? ` (${gmpPct > 0 ? '+' : ''}${gmpPct.toFixed(0)}%)` : ''}`
+                              : '—'}
+                          </span>
+                        )
                       )}
                     </div>
                   </div>

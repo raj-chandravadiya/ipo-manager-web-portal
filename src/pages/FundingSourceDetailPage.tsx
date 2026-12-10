@@ -11,12 +11,18 @@ import {
   Loader2,
   Trash2,
 } from 'lucide-react';
-import { fundingSourceApi, type FundingSourceDetailData } from '@/services/api';
+import {
+  applicationApi,
+  fundingSourceApi,
+  type FundingSourceDetailData,
+} from '@/services/api';
+import type { Application } from '@/types';
 import { useData } from '@/context/DataContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
+import { Badge, getApplicationStatusVariant } from '@/components/ui/Badge';
 import { Toast } from '@/components/ui/Toast';
+import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
 
 export const FundingSourceDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -28,6 +34,8 @@ export const FundingSourceDetailPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
+  const [selectedApp, setSelectedApp] = useState<Application | null>(null);
+  const [loadingAppId, setLoadingAppId] = useState<number | null>(null);
 
   // Instant copy checkmarks (no toasts for copying)
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -115,6 +123,33 @@ export const FundingSourceDetailPage: React.FC = () => {
     }
   };
 
+  const handleOpenApplication = async (applicationId: number) => {
+    if (loadingAppId !== null) return;
+    setLoadingAppId(applicationId);
+    try {
+      const res = await applicationApi.getApplicationById(applicationId);
+      if (res?.success && res.data) {
+        setSelectedApp(res.data);
+      } else {
+        setToast({
+          isOpen: true,
+          variant: 'error',
+          title: 'Failed to load application',
+          message: res?.message || 'Unable to load application details.',
+        });
+      }
+    } catch (err: any) {
+      setToast({
+        isOpen: true,
+        variant: 'error',
+        title: 'Failed to load application',
+        message: err?.message || 'Unable to load application details.',
+      });
+    } finally {
+      setLoadingAppId(null);
+    }
+  };
+
   // Loading skeleton state
   if (isLoading) {
     return (
@@ -192,7 +227,7 @@ export const FundingSourceDetailPage: React.FC = () => {
 
       {/* Top Header & Navigation */}
       <div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
+        <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 mb-1.5">
           <Link to="/funding-sources" className="hover:text-slate-800 transition-colors font-medium">
             Funding Sources
           </Link>
@@ -200,42 +235,202 @@ export const FundingSourceDetailPage: React.FC = () => {
           <span className="text-slate-900 font-medium truncate max-w-md">{source.investorName}</span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{source.investorName}</h1>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
+                {source.investorName}
+              </h1>
               <Badge
                 variant={source.sourceType?.code === 'EXISTING_INVESTOR' ? 'brand' : 'slate'}
-                size="md"
+                size="sm"
               >
                 {source.sourceType?.displayName || 'Funding Source'}
               </Badge>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-0.5 sm:mt-1">
               Added {formattedDate}
             </p>
           </div>
 
-          <div>
+          {/* Top Right Back Button aligned with Title Row */}
+          <div className="shrink-0">
             <Button
               variant="secondary"
               size="sm"
               onClick={() => navigate('/funding-sources')}
-              className="flex items-center gap-1.5 shadow-2xs font-semibold"
+              className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Back to Funding Sources</span>
+              <span className="hidden sm:inline">Back to Funding Sources</span>
+              <span className="sm:hidden">Back</span>
             </Button>
           </div>
         </div>
       </div>
 
+      {/* Mobile Top 2x2 Spaced White Blocks (Bank/Method, Identifier, Mobile, Linked Apps) */}
+      <div className="md:hidden space-y-2.5">
+        <div className="grid grid-cols-2 gap-2.5">
+          {/* Block 1: Bank & Method */}
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+              BANK
+            </div>
+            <div className="flex items-center gap-1.5">
+              {isUpi ? (
+                <Smartphone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              ) : (
+                <CreditCard className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              )}
+              <span className="text-sm font-bold text-slate-900 truncate">
+                {source.bank?.displayName || 'Bank'}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-500 truncate">
+              {source.fundingMethod?.displayName || (isUpi ? 'UPI' : 'Net Banking')}
+            </div>
+          </div>
+
+          {/* Block 2: Payment Identifier */}
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+              {isUpi ? 'UPI ID' : 'ACCOUNT'}
+            </div>
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-sm font-bold font-mono text-slate-900 truncate">
+                {paymentIdentifier || '—'}
+              </span>
+              {paymentIdentifier && paymentIdentifier !== '—' && (
+                <button
+                  type="button"
+                  onClick={() => handleCopy('identifier', paymentIdentifier)}
+                  aria-label="Copy identifier"
+                  className={`p-1 rounded shrink-0 transition-colors ${
+                    copiedField === 'identifier'
+                      ? 'text-emerald-700 bg-emerald-50'
+                      : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  {copiedField === 'identifier' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+            <div className="text-[11px] text-slate-500 truncate">
+              {isUpi ? 'UPI mandate' : 'ASBA block'}
+            </div>
+          </div>
+
+          {/* Block 3: Mobile */}
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+              MOBILE
+            </div>
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-sm font-bold font-mono text-slate-900 truncate">
+                {source.mobileNumber || source.dematAccount?.mobileNumber || '—'}
+              </span>
+              {(source.mobileNumber || source.dematAccount?.mobileNumber) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleCopy(
+                      'mobile',
+                      (source.mobileNumber || source.dematAccount?.mobileNumber)!,
+                    )
+                  }
+                  aria-label="Copy mobile"
+                  className={`p-1 rounded shrink-0 transition-colors ${
+                    copiedField === 'mobile'
+                      ? 'text-emerald-700 bg-emerald-50'
+                      : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  {copiedField === 'mobile' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+            <div className="text-[11px] text-slate-500">Contact number</div>
+          </div>
+
+          {/* Block 4: Linked Applications */}
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 space-y-0.5">
+            <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+              LINKED APPS
+            </div>
+            <div className="text-base font-bold text-slate-900">
+              {source.linkedApplicationsCount ?? 0}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              {source.activeApplicationsCount ?? 0} active
+            </div>
+          </div>
+        </div>
+
+        {/* Display Label Compact Strip */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+              Display Label
+            </div>
+            <div className="font-mono text-xs font-semibold text-emerald-900 truncate mt-0.5">
+              {source.displayLabel}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleCopy('displayLabel', source.displayLabel)}
+            aria-label="Copy display label"
+            className={`p-1.5 rounded shrink-0 transition-colors ${
+              copiedField === 'displayLabel'
+                ? 'text-emerald-700 bg-emerald-100'
+                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            {copiedField === 'displayLabel' ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
+        {/* Linked Demat Account Compact Strip */}
+        {source.sourceType?.code === 'EXISTING_INVESTOR' && source.dematAccountId && (
+          <Link
+            to={`/demat-accounts/${source.dematAccountId}`}
+            className="flex items-center justify-between px-3.5 py-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/80 active:bg-emerald-100/70 transition-colors"
+          >
+            <div className="min-w-0">
+              <div className="text-[10px] font-semibold text-emerald-800 uppercase tracking-wider">
+                Linked Demat Account
+              </div>
+              <div className="text-xs font-bold text-slate-900 truncate">
+                {source.dematAccount?.holderName || source.investorName}
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0e4b3e] shrink-0">
+              <span>View</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </Link>
+        )}
+      </div>
+
       {/* 2-Column Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Column: Details & Linked Applications */}
-        <div className="lg:col-span-8 space-y-6">
-          {/* Funding Source Attributes */}
-          <Card>
+        <div className="lg:col-span-8 space-y-4 sm:space-y-6">
+          {/* Funding Source Attributes (Desktop Only) */}
+          <Card className="hidden md:block">
             <CardContent className="p-6 space-y-5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
@@ -393,88 +588,147 @@ export const FundingSourceDetailPage: React.FC = () => {
 
           {/* Linked Investment Records */}
           <Card>
-            <CardContent className="p-6 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
+            <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">
                     Linked investment records
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
                     IPO applications funded or mandated using this payment reference.
                   </p>
                 </div>
-                <Badge variant="brand" size="sm">
-                  {source.linkedApplicationsCount ?? 0} Applications
-                </Badge>
+                <span className="text-xs text-slate-500 font-medium shrink-0">
+                  {source.linkedApplicationsCount ?? 0}{' '}
+                  {source.linkedApplicationsCount === 1 ? 'record' : 'records'}
+                </span>
               </div>
 
               {displayedApps.length === 0 ? (
-                <div className="py-8 text-center text-slate-400 text-xs">
+                <div className="py-6 sm:py-8 text-center text-slate-400 text-xs border border-slate-200 rounded-lg">
                   No IPO applications have used this funding source yet.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-slate-200">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                      <tr>
-                        <th className="py-2.5 px-3">IPO Name</th>
-                        <th className="py-2.5 px-3">Applicant / Demat</th>
-                        <th className="py-2.5 px-3">Category</th>
-                        <th className="py-2.5 px-3 text-right">Lots</th>
-                        <th className="py-2.5 px-3 text-center">Allotment</th>
-                        <th className="py-2.5 px-3 text-center">IPO Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                      {displayedApps.map((app) => (
-                        <tr key={app.id} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-2.5 px-3 font-semibold text-slate-900">
-                            {app.ipoName || (app as any).ipo?.companyName || 'IPO'}
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-700">
-                            {(app as any).dematAccount?.holderName || source.investorName}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <span className="font-mono text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">
-                              {app.category || (app as any).category?.displayName || 'RETAIL'}
+                <>
+                  {/* Mobile Compact Grouped List */}
+                  <div className="md:hidden divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                    {displayedApps.map((app) => {
+                      const appStatusCode =
+                        app.applicationStatusCode ||
+                        (app as any).status?.code ||
+                        app.allotmentStatusCode;
+                      const appStatusLabel =
+                        app.applicationStatus ||
+                        (app as any).status?.displayName ||
+                        app.ipoStatus;
+                      const holderName =
+                        app.dematHolderName ||
+                        (app as any).dematAccount?.holderName ||
+                        source.investorName;
+                      const lotsCount = app.lots || (app as any).lotsApplied || 1;
+
+                      return (
+                        <button
+                          key={app.id}
+                          type="button"
+                          onClick={() => void handleOpenApplication(app.id)}
+                          disabled={loadingAppId === app.id}
+                          className="w-full text-left px-3.5 py-2.5 space-y-1 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer disabled:opacity-70"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 truncate">
+                              <span className="truncate">
+                                {app.ipoName || (app as any).ipo?.companyName || 'IPO'}
+                              </span>
+                              {loadingAppId === app.id && (
+                                <Loader2 className="w-3 h-3 animate-spin text-[#0e4b3e] shrink-0" />
+                              )}
                             </span>
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-medium text-slate-800">
-                            {app.lots || (app as any).lotsApplied || 1}
-                          </td>
-                          <td className="py-2.5 px-3 text-center">
-                            <Badge
-                              variant={
-                                (app.allotmentStatusCode || (app as any).status?.code) === 'ALLOTTED'
-                                  ? 'brand'
-                                  : (app.allotmentStatusCode || (app as any).status?.code) === 'NOT_ALLOTTED'
-                                  ? 'red'
-                                  : 'slate'
-                              }
-                              size="sm"
-                            >
-                              {app.allotmentStatus || (app as any).status?.displayName || 'Pending'}
+                            <Badge variant={getApplicationStatusVariant(appStatusCode)} size="sm">
+                              {appStatusLabel}
                             </Badge>
-                          </td>
-                          <td className="py-2.5 px-3 text-center">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                              {app.ipoStatus || (app as any).ipo?.status?.displayName || 'Open'}
-                            </span>
-                          </td>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {holderName} · {app.category || (app as any).category?.displayName || 'Retail'} ·{' '}
+                            {lotsCount} {lotsCount === 1 ? 'lot' : 'lots'}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-4">IPO Name</th>
+                          <th className="py-2.5 px-4">Applicant / Demat</th>
+                          <th className="py-2.5 px-4">Category</th>
+                          <th className="py-2.5 px-4">Lots</th>
+                          <th className="py-2.5 px-4 text-right">Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {displayedApps.map((app) => {
+                          const appStatusCode =
+                            app.applicationStatusCode ||
+                            (app as any).status?.code ||
+                            app.allotmentStatusCode;
+                          const appStatusLabel =
+                            app.applicationStatus ||
+                            (app as any).status?.displayName ||
+                            app.ipoStatus;
+                          const holderName =
+                            app.dematHolderName ||
+                            (app as any).dematAccount?.holderName ||
+                            source.investorName;
+                          const lotsCount = app.lots || (app as any).lotsApplied || 1;
+
+                          return (
+                            <tr
+                              key={app.id}
+                              onClick={() => void handleOpenApplication(app.id)}
+                              className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                            >
+                              <td className="py-3 px-4 font-semibold text-slate-900">
+                                <span className="inline-flex items-center gap-1.5 hover:text-[#0e4b3e] transition-colors">
+                                  <span>{app.ipoName || (app as any).ipo?.companyName || 'IPO'}</span>
+                                  {loadingAppId === app.id && (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0e4b3e] shrink-0" />
+                                  )}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-slate-700">{holderName}</td>
+                              <td className="py-3 px-4 text-slate-700">
+                                {app.category || (app as any).category?.displayName || 'Retail'}
+                              </td>
+                              <td className="py-3 px-4 font-medium text-slate-700">
+                                {lotsCount} {lotsCount === 1 ? 'lot' : 'lots'}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <Badge variant={getApplicationStatusVariant(appStatusCode)} size="sm">
+                                  {appStatusLabel}
+                                </Badge>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
 
               {hasMoreThan5 && (
-                <div className="text-right pt-2">
+                <div className="pt-2 border-t border-slate-100 flex justify-center">
                   <Link
-                    to="/applications"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0e4b3e] hover:underline"
+                    to={`/applications?search=${encodeURIComponent(source.displayLabel || source.investorName)}`}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0e4b3e] hover:text-[#0b382e] hover:underline transition-colors py-1"
                   >
-                    <span>View all applications</span>
+                    <span>
+                      View all applications ({source.linkedApplicationsCount ?? linkedApps.length})
+                    </span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -484,9 +738,9 @@ export const FundingSourceDetailPage: React.FC = () => {
         </div>
 
         {/* Right Column: Record Summary & Delete Protection Card */}
-        <div className="lg:col-span-4 space-y-6">
-          {/* Record Summary Card */}
-          <Card className="bg-slate-50 border border-slate-200">
+        <div className="lg:col-span-4 space-y-4 sm:space-y-6">
+          {/* Record Summary Card (Desktop Only - metrics already visible in mobile top blocks) */}
+          <Card className="hidden md:block bg-slate-50 border border-slate-200">
             <CardContent className="p-5 space-y-3">
               <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                 Record Summary
@@ -567,11 +821,11 @@ export const FundingSourceDetailPage: React.FC = () => {
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
           onClick={() => !isDeleting && setShowDeleteModal(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in zoom-in-95 duration-150"
+            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -588,13 +842,14 @@ export const FundingSourceDetailPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => setShowDeleteModal(false)}
                 disabled={isDeleting}
+                className="w-full sm:w-auto"
               >
                 No, Cancel
               </Button>
@@ -604,7 +859,7 @@ export const FundingSourceDetailPage: React.FC = () => {
                 size="sm"
                 onClick={handleConfirmDelete}
                 isLoading={isDeleting}
-                className="bg-red-600 hover:bg-red-700 text-white font-semibold"
+                className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white font-semibold"
               >
                 Yes, Delete
               </Button>
@@ -612,6 +867,13 @@ export const FundingSourceDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Application Detail Modal */}
+      <ApplicationDetailModal
+        application={selectedApp}
+        isOpen={Boolean(selectedApp)}
+        onClose={() => setSelectedApp(null)}
+      />
     </div>
   );
 };
