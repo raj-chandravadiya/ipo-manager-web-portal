@@ -349,8 +349,7 @@ export const ApplicationsPage: React.FC = () => {
     statusFilter === 'SETTLED' ||
     statusFilter === 'CLOSED';
 
-  const canCheckAllotmentColumn =
-    statusFilter === 'ALLOTMENT' || statusFilter === 'LISTED';
+  const canCheckAllotmentColumn = statusFilter === 'ALLOTMENT';
 
   const recheckableAllotmentApps = canCheckAllotmentColumn ? [...filteredApps] : [];
 
