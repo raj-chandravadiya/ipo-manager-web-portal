@@ -14,7 +14,8 @@ import {
 import { ipoApi } from '@/services/api';
 import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import type { Application } from '@/types';
-import { formatINR, formatDate, maskPAN } from '@/utils/formatters';
+import { formatINR, formatDate } from '@/utils/formatters';
+import { usePrivacy } from '@/context/PrivacyContext';
 
 interface ApplicationDetailModalProps {
   application: Application | null;
@@ -29,6 +30,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   onClose,
   onDelete,
 }) => {
+  const { formatPan } = usePrivacy();
   const [cmpLoading, setCmpLoading] = useState(false);
   const [liveCmp, setLiveCmp] = useState<{
     currentPrice: number | null;
@@ -548,7 +550,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                 </div>
                 <div className="text-xs text-slate-500">
                   {app.dematAccount?.holderType?.displayName || 'Self'}
-                  {app.dematAccount?.panNumber ? ` · ${maskPAN(app.dematAccount.panNumber)}` : ''}
+                  {app.dematAccount?.panNumber ? ` · ${formatPan(app.dematAccount.panNumber)}` : ''}
                 </div>
               </div>
 

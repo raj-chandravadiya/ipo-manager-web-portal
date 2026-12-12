@@ -21,6 +21,7 @@ import type { Application, IPO } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { formatINR } from '@/utils/formatters';
 
 interface IpoApplicationsModalProps {
@@ -40,6 +41,7 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
   onSelectApplication,
   onApplicationUpdated,
 }) => {
+  const { formatPan } = usePrivacy();
   const [applications, setApplications] = useState<Application[]>(initialApplications);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -309,10 +311,9 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                 )}
 
                 {applications.map((app) => {
-                  const displayPan = (
-                    app.panNumber ||
-                    app.dematAccount?.panNumber ||
-                    '—'
+                  const displayPan = formatPan(
+                    app.panNumber || app.dematAccount?.panNumber,
+                    '—',
                   ).toUpperCase();
                   const hasSold = app.salePrice != null && app.salePrice > 0;
                   const isChecking = Boolean(checkingIds[app.id]);
@@ -488,10 +489,9 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {applications.map((app) => {
-                    const displayPan = (
-                      app.panNumber ||
-                      app.dematAccount?.panNumber ||
-                      '—'
+                    const displayPan = formatPan(
+                      app.panNumber || app.dematAccount?.panNumber,
+                      '—',
                     ).toUpperCase();
                     const hasSold = app.salePrice != null && app.salePrice > 0;
                     const isChecking = Boolean(checkingIds[app.id]);

@@ -2,16 +2,18 @@ import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Info, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useData } from '@/context/DataContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
-import { formatINR, maskMobile, maskPAN } from '@/utils/formatters';
+import { formatINR } from '@/utils/formatters';
 
 export const SettlementPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { applications, updateSettlement } = useData();
+  const { formatPan, formatMobile } = usePrivacy();
 
   const appId = Number(id);
   const app = applications.find((a) => a.id === appId) || applications.find((a) => a.id === 3) || applications[2];
@@ -137,7 +139,9 @@ export const SettlementPage: React.FC = () => {
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-500">Holder mobile</span>
-                  <span className="font-mono text-slate-900">{maskMobile(app.dematAccount.mobileNumber)}</span>
+                  <span className="font-mono text-slate-900">
+                    {formatMobile(app.dematAccount.mobileNumber, 'Not stored')}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-500">Application type</span>
@@ -146,7 +150,7 @@ export const SettlementPage: React.FC = () => {
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-500">PAN</span>
                   <span className="font-mono text-slate-900">
-                    {app.dematAccount.panNumber ? maskPAN(app.dematAccount.panNumber) : 'Not stored'}
+                    {formatPan(app.dematAccount.panNumber, 'Not stored')}
                   </span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-100">

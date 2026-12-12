@@ -18,6 +18,7 @@ import type { Application, IPO } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { formatINR } from '@/utils/formatters';
 
 interface CheckAllotmentModalProps {
@@ -33,6 +34,7 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
   onClose,
   onChecked,
 }) => {
+  const { formatPan } = usePrivacy();
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -283,10 +285,9 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                 </div>
 
                 {applications.map((app) => {
-                  const displayPan = (
-                    app.panNumber ||
-                    app.dematAccount?.panNumber ||
-                    '—'
+                  const displayPan = formatPan(
+                    app.panNumber || app.dematAccount?.panNumber,
+                    '—',
                   ).toUpperCase();
                   const isChecking = Boolean(checkingIds[app.id]);
                   const checkResult = resultsByAppId[app.id];
@@ -464,10 +465,9 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {applications.map((app) => {
-                    const displayPan = (
-                      app.panNumber ||
-                      app.dematAccount?.panNumber ||
-                      '—'
+                    const displayPan = formatPan(
+                      app.panNumber || app.dematAccount?.panNumber,
+                      '—',
                     ).toUpperCase();
                     const isChecking = Boolean(checkingIds[app.id]);
                     const checkResult = resultsByAppId[app.id];

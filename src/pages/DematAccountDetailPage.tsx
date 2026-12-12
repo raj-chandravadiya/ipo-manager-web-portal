@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Copy, Check, Loader2 } from 'luci
 import { applicationApi, dematAccountApi, type DematAccountDetailData } from '@/services/api';
 import type { Application } from '@/types';
 import { useData } from '@/context/DataContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, getApplicationStatusVariant } from '@/components/ui/Badge';
@@ -15,6 +16,7 @@ export const DematAccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { refreshDematAccounts } = useData();
+  const { formatPan, formatMobile } = usePrivacy();
 
   // Account details loaded directly from Backend API (zero frontend calculations)
   const [account, setAccount] = useState<DematAccountDetailData | null>(null);
@@ -255,7 +257,7 @@ export const DematAccountDetailPage: React.FC = () => {
           </div>
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-sm font-bold font-mono text-slate-900 truncate">
-              {account.panNumber || 'Not stored'}
+              {formatPan(account.panNumber, 'Not stored')}
             </span>
             {account.panNumber && (
               <button
@@ -290,7 +292,7 @@ export const DematAccountDetailPage: React.FC = () => {
           </div>
           <div className="flex items-center justify-between gap-1.5">
             <span className="text-sm font-bold font-mono text-slate-900 truncate">
-              {account.mobileNumber || '—'}
+              {formatMobile(account.mobileNumber, '—')}
             </span>
             {account.mobileNumber && (
               <button
@@ -357,7 +359,7 @@ export const DematAccountDetailPage: React.FC = () => {
                   <span className="text-slate-500 font-semibold">PAN</span>
                   <div className="flex items-center gap-2 pt-0.5">
                     <span className="text-sm font-bold font-mono text-slate-900">
-                      {account.panNumber || 'Not stored'}
+                      {formatPan(account.panNumber, 'Not stored')}
                     </span>
                     {account.panNumber && (
                       <button
@@ -395,7 +397,7 @@ export const DematAccountDetailPage: React.FC = () => {
                   <span className="text-slate-500 font-semibold">Mobile Number</span>
                   <div className="flex items-center gap-2 pt-0.5">
                     <span className="text-sm font-bold font-mono text-slate-900">
-                      {account.mobileNumber || '—'}
+                      {formatMobile(account.mobileNumber, '—')}
                     </span>
                     {account.mobileNumber && (
                       <button
@@ -609,7 +611,7 @@ export const DematAccountDetailPage: React.FC = () => {
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-600">PAN</span>
                   <span className="font-mono font-semibold text-slate-900">
-                    {account.panNumber || 'Not stored'}
+                    {formatPan(account.panNumber, 'Not stored')}
                   </span>
                 </div>
                 {/* Active applications count directly from Backend */}

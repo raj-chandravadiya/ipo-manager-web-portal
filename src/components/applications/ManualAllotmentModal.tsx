@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { X, CheckCircle2, AlertCircle, Banknote } from 'lucide-react';
 import { applicationApi, type ApiError } from '@/services/api';
 import type { Application } from '@/types';
-import { formatINR, maskPAN } from '@/utils/formatters';
+import { formatINR } from '@/utils/formatters';
+import { usePrivacy } from '@/context/PrivacyContext';
 
 interface ManualAllotmentModalProps {
   application: Application | null;
@@ -17,6 +18,7 @@ export const ManualAllotmentModal: React.FC<ManualAllotmentModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const { formatPan } = usePrivacy();
   const [sharesInput, setSharesInput] = useState<string>('0');
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export const ManualAllotmentModal: React.FC<ManualAllotmentModalProps> = ({
       : 'Closed'
     : 'Alloted / Not Alloted';
 
-  const displayPan = maskPAN(app.panNumber || app.dematAccount?.panNumber);
+  const displayPan = formatPan(app.panNumber || app.dematAccount?.panNumber, 'Not stored');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

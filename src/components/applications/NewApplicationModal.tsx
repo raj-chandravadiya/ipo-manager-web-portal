@@ -10,6 +10,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import type { ApplicationCategoryCode } from '@/types';
 import { formatINR } from '@/utils/formatters';
 
@@ -25,6 +26,7 @@ export const NewApplicationModal: React.FC<NewApplicationModalProps> = ({
   onSuccess,
 }) => {
   const { ipos, dematAccounts, fundingSources, applications, createApplication } = useData();
+  const { formatPan } = usePrivacy();
 
   // Available IPOs
   const availableIpos = useMemo(() => {
@@ -237,7 +239,7 @@ export const NewApplicationModal: React.FC<NewApplicationModalProps> = ({
               >
                 {dematAccounts.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.holderName} {d.panNumber ? `(${d.panNumber})` : ''}
+                    {d.holderName} {d.panNumber ? `(${formatPan(d.panNumber)})` : ''}
                   </option>
                 ))}
               </select>

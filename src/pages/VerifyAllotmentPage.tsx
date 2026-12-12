@@ -11,12 +11,14 @@ import { Select } from '@/components/ui/Select';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
-import { formatINR, maskPAN } from '@/utils/formatters';
+import { formatINR } from '@/utils/formatters';
+import { usePrivacy } from '@/context/PrivacyContext';
 
 export const VerifyAllotmentPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { ipos, applications, recordAllotment, batchRecordAllotment } = useData();
+  const { formatPan } = usePrivacy();
 
   // Selected IPO
   const initialIpoId = Number(searchParams.get('ipo')) || 4; // default to SS Retail (id: 4)
@@ -207,12 +209,12 @@ export const VerifyAllotmentPage: React.FC = () => {
                 {lookupMode === 'PAN' ? (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                      PAN (masked display)
+                      PAN
                     </label>
                     <input
                       type="text"
                       disabled
-                      value={activeApp?.dematAccount.panNumber ? maskPAN(activeApp.dematAccount.panNumber) : 'FGHIJ****K'}
+                      value={formatPan(activeApp?.dematAccount.panNumber || 'FGHIJ1234K')}
                       className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono"
                     />
                   </div>
@@ -244,7 +246,7 @@ export const VerifyAllotmentPage: React.FC = () => {
               </div>
 
               <p className="text-xs text-slate-500">
-                Identity used for this lookup only; visible results stay masked.
+                Identity used for registrar allotment verification.
               </p>
 
               <div className="pt-1">
@@ -286,8 +288,10 @@ export const VerifyAllotmentPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-600">PAN display</span>
-                  <span className="font-mono font-semibold text-slate-900">FGHIJ****K</span>
+                  <span className="text-slate-600">PAN</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    {formatPan(activeApp?.dematAccount.panNumber || 'FGHIJ1234K')}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600">Allotted shares</span>

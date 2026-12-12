@@ -13,6 +13,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { dematAccountApi } from '@/services/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -24,12 +25,14 @@ import type { DematAccount } from '@/types';
 
 interface CopyableValueProps {
   value?: string | null;
+  displayValue?: string;
   placeholder?: string;
   label?: string;
 }
 
 const CopyableValue: React.FC<CopyableValueProps> = ({
   value,
+  displayValue,
   placeholder = '—',
   label = 'Value',
 }) => {
@@ -52,7 +55,7 @@ const CopyableValue: React.FC<CopyableValueProps> = ({
 
   return (
     <div className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-800 group">
-      <span className="select-all">{value}</span>
+      <span className="select-all">{displayValue ?? value}</span>
       <button
         type="button"
         onClick={handleCopy}
@@ -77,6 +80,7 @@ const CopyableValue: React.FC<CopyableValueProps> = ({
 export const DematAccountsPage: React.FC = () => {
   const navigate = useNavigate();
   const { dematAccounts: fallbackAccounts, refreshDematAccounts } = useData();
+  const { formatPan, formatMobile } = usePrivacy();
 
   // Live Demat Accounts State
   const [accounts, setAccounts] = useState<DematAccount[]>([]);
@@ -488,10 +492,20 @@ export const DematAccountsPage: React.FC = () => {
                       {/* Middle row: PAN & Mobile without extra titles */}
                       <div className="flex items-center justify-between gap-3 text-xs">
                         <div className="min-w-0 truncate">
-                          <CopyableValue value={acc.panNumber} placeholder="No PAN" label="PAN" />
+                          <CopyableValue
+                            value={acc.panNumber}
+                            displayValue={formatPan(acc.panNumber, 'No PAN')}
+                            placeholder="No PAN"
+                            label="PAN"
+                          />
                         </div>
                         <div className="shrink-0">
-                          <CopyableValue value={acc.mobileNumber} placeholder="—" label="Mobile number" />
+                          <CopyableValue
+                            value={acc.mobileNumber}
+                            displayValue={formatMobile(acc.mobileNumber, '—')}
+                            placeholder="—"
+                            label="Mobile number"
+                          />
                         </div>
                       </div>
 
@@ -591,19 +605,21 @@ export const DematAccountsPage: React.FC = () => {
                             </span>
                           </td>
 
-                          {/* 3. PAN (Separate, Unmasked, Copiable) */}
+                          {/* 3. PAN (Copiable) */}
                           <td className="py-3.5 px-4">
                             <CopyableValue
                               value={acc.panNumber}
+                              displayValue={formatPan(acc.panNumber, 'Not stored')}
                               placeholder="Not stored"
                               label="PAN"
                             />
                           </td>
 
-                          {/* 4. Mobile Number (Separate, Unmasked, Copiable) */}
+                          {/* 4. Mobile Number (Copiable) */}
                           <td className="py-3.5 px-4">
                             <CopyableValue
                               value={acc.mobileNumber}
+                              displayValue={formatMobile(acc.mobileNumber, '—')}
                               placeholder="—"
                               label="Mobile number"
                             />

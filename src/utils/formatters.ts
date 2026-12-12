@@ -39,16 +39,11 @@ export function formatPercent(value: number | null | undefined, decimals = 2): s
 
 export function maskPAN(pan: string | null | undefined): string {
   if (!pan) return 'Not stored';
-  if (pan.length !== 10) return pan;
-  return `${pan.substring(0, 5)}****${pan.substring(9)}`;
+  return pan;
 }
 
 export function maskMobile(mobile: string | null | undefined): string {
   if (!mobile) return 'Not stored';
-  const clean = mobile.replace(/\D/g, '');
-  if (clean.length === 10) {
-    return `${clean.substring(0, 2)}••••${clean.substring(6)}`;
-  }
   return mobile;
 }
 

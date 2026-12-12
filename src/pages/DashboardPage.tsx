@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
 import { formatINR } from '@/utils/formatters';
+import { usePrivacy, HIDDEN_AMOUNT, HIDDEN_PERCENT } from '@/context/PrivacyContext';
 import {
   applicationApi,
   dashboardApi,
@@ -31,6 +32,7 @@ const CardSkeleton: React.FC<{ lines?: number }> = ({ lines = 3 }) => (
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { hideFinancials, maskFinancialValue } = usePrivacy();
 
   const [netProfit, setNetProfit] = useState<DashboardNetProfitData | null>(null);
   const [netProfitLoading, setNetProfitLoading] = useState(true);
@@ -269,18 +271,22 @@ export const DashboardPage: React.FC = () => {
                   NET REALIZED PROFIT
                 </div>
                 <div className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-                  {formatINR(netProfit?.netRealizedProfit ?? 0)}
+                  {maskFinancialValue(formatINR(netProfit?.netRealizedProfit ?? 0))}
                 </div>
                 <div className="flex items-center gap-2 pt-0.5 sm:pt-1 flex-wrap">
                   <span className="inline-block bg-[#0e4b3e] text-emerald-300 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded border border-emerald-500/30">
-                    {(netProfit?.roiPercentage ?? 0).toFixed(2)}% ROI
+                    {hideFinancials
+                      ? `${HIDDEN_PERCENT} ROI`
+                      : `${(netProfit?.roiPercentage ?? 0).toFixed(2)}% ROI`}
                   </span>
                   <span className="text-[11px] sm:text-xs text-emerald-100/70">
                     on{' '}
-                    {formatINR(
-                      (netProfit?.realizedAllottedCapital ?? 0) > 0
-                        ? netProfit!.realizedAllottedCapital
-                        : netProfit?.totalAllottedCapital ?? 0,
+                    {maskFinancialValue(
+                      formatINR(
+                        (netProfit?.realizedAllottedCapital ?? 0) > 0
+                          ? netProfit!.realizedAllottedCapital
+                          : netProfit?.totalAllottedCapital ?? 0,
+                      ),
                     )}{' '}
                     allotted capital
                   </span>
@@ -289,27 +295,33 @@ export const DashboardPage: React.FC = () => {
 
               {/* Sparkline curve */}
               <div className="relative z-10 pt-4 sm:pt-8 pb-0.5 sm:pb-1">
-                <svg
-                  className="w-full h-11 sm:h-16 overflow-visible"
-                  viewBox="0 0 300 60"
-                  preserveAspectRatio="none"
-                >
-                  <defs>
-                    <linearGradient id="profitGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#34d399" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#34d399" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-                  <path d={sparklineSvg.areaPath} fill="url(#profitGrad)" />
-                  <path
-                    d={sparklineSvg.linePath}
-                    fill="none"
-                    stroke="#34d399"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                  <circle cx={sparklineSvg.endX} cy={sparklineSvg.endY} r="3.5" fill="#34d399" />
-                </svg>
+                {hideFinancials ? (
+                  <div className="h-11 sm:h-16 flex items-center justify-center border border-dashed border-emerald-500/30 rounded-lg bg-[#041b16]/40 text-[11px] text-emerald-200/70 font-medium">
+                    Profit trend hidden
+                  </div>
+                ) : (
+                  <svg
+                    className="w-full h-11 sm:h-16 overflow-visible"
+                    viewBox="0 0 300 60"
+                    preserveAspectRatio="none"
+                  >
+                    <defs>
+                      <linearGradient id="profitGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#34d399" stopOpacity="0.25" />
+                        <stop offset="100%" stopColor="#34d399" stopOpacity="0.0" />
+                      </linearGradient>
+                    </defs>
+                    <path d={sparklineSvg.areaPath} fill="url(#profitGrad)" />
+                    <path
+                      d={sparklineSvg.linePath}
+                      fill="none"
+                      stroke="#34d399"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                    />
+                    <circle cx={sparklineSvg.endX} cy={sparklineSvg.endY} r="3.5" fill="#34d399" />
+                  </svg>
+                )}
                 <div className="flex items-center justify-between text-[11px] text-emerald-200/60 pt-1.5 sm:pt-2 font-medium">
                   <span>{netProfit?.startLabel || 'All time'}</span>
                   <span>
@@ -337,7 +349,7 @@ export const DashboardPage: React.FC = () => {
                     APPLIED CAPITAL
                   </div>
                   <div className="text-base font-bold text-slate-900 tracking-tight truncate">
-                    {formatINR(capitalAlloc?.appliedCapital ?? 0)}
+                    {maskFinancialValue(formatINR(capitalAlloc?.appliedCapital ?? 0))}
                   </div>
                   <div className="text-[11px] text-slate-500">
                     {capitalAlloc?.totalApplications ?? 0}{' '}
@@ -350,10 +362,12 @@ export const DashboardPage: React.FC = () => {
                     ACTUAL FUNDED
                   </div>
                   <div className="text-base font-bold text-slate-900 tracking-tight truncate">
-                    {formatINR(capitalAlloc?.actualFunded ?? 0)}
+                    {maskFinancialValue(formatINR(capitalAlloc?.actualFunded ?? 0))}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {capitalAlloc?.fundedPercentage ?? 0}% of applied
+                    {hideFinancials
+                      ? `${HIDDEN_PERCENT} of applied`
+                      : `${capitalAlloc?.fundedPercentage ?? 0}% of applied`}
                   </div>
                 </div>
 
@@ -362,7 +376,7 @@ export const DashboardPage: React.FC = () => {
                     ALLOTTED CAPITAL
                   </div>
                   <div className="text-base font-bold text-slate-900 tracking-tight truncate">
-                    {formatINR(capitalAlloc?.allottedCapital ?? 0)}
+                    {maskFinancialValue(formatINR(capitalAlloc?.allottedCapital ?? 0))}
                   </div>
                   <div className="text-[11px] text-slate-500">Allocated equity</div>
                 </div>
@@ -372,7 +386,7 @@ export const DashboardPage: React.FC = () => {
                     TOTAL REFUNDS
                   </div>
                   <div className="text-base font-bold text-slate-900 tracking-tight truncate">
-                    {formatINR(capitalAlloc?.totalRefunds ?? 0)}
+                    {maskFinancialValue(formatINR(capitalAlloc?.totalRefunds ?? 0))}
                   </div>
                   <div className="text-[11px] text-slate-500">Unblocked amount</div>
                 </div>
@@ -382,11 +396,11 @@ export const DashboardPage: React.FC = () => {
                 <span className="text-slate-600 font-medium">
                   Refunds received{' '}
                   <span className="font-bold text-slate-900">
-                    {formatINR(capitalAlloc?.refundReceived ?? 0)}
+                    {maskFinancialValue(formatINR(capitalAlloc?.refundReceived ?? 0))}
                   </span>
                 </span>
                 <span className="text-amber-800 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                  Pending {formatINR(capitalAlloc?.refundPending ?? 0)}
+                  Pending {maskFinancialValue(formatINR(capitalAlloc?.refundPending ?? 0))}
                 </span>
               </div>
             </>
@@ -413,7 +427,7 @@ export const DashboardPage: React.FC = () => {
                     <div>
                       <div className="text-xs text-slate-500 font-medium">Applied capital</div>
                       <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                        {formatINR(capitalAlloc?.appliedCapital ?? 0)}
+                        {maskFinancialValue(formatINR(capitalAlloc?.appliedCapital ?? 0))}
                       </div>
                       <div className="text-xs text-slate-400 mt-0.5">
                         {capitalAlloc?.totalApplications ?? 0}{' '}
@@ -424,24 +438,26 @@ export const DashboardPage: React.FC = () => {
                     <div>
                       <div className="text-xs text-slate-500 font-medium">Actual funded</div>
                       <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                        {formatINR(capitalAlloc?.actualFunded ?? 0)}
+                        {maskFinancialValue(formatINR(capitalAlloc?.actualFunded ?? 0))}
                       </div>
                       <div className="text-xs text-slate-400 mt-0.5">
-                        {capitalAlloc?.fundedPercentage ?? 0}% of applied amount
+                        {hideFinancials
+                          ? `${HIDDEN_PERCENT} of applied amount`
+                          : `${capitalAlloc?.fundedPercentage ?? 0}% of applied amount`}
                       </div>
                     </div>
 
                     <div>
                       <div className="text-xs text-slate-500 font-medium">Allotted capital</div>
                       <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                        {formatINR(capitalAlloc?.allottedCapital ?? 0)}
+                        {maskFinancialValue(formatINR(capitalAlloc?.allottedCapital ?? 0))}
                       </div>
                     </div>
 
                     <div>
                       <div className="text-xs text-slate-500 font-medium">Total refunds</div>
                       <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                        {formatINR(capitalAlloc?.totalRefunds ?? 0)}
+                        {maskFinancialValue(formatINR(capitalAlloc?.totalRefunds ?? 0))}
                       </div>
                     </div>
                   </div>
@@ -451,11 +467,11 @@ export const DashboardPage: React.FC = () => {
                     <div className="text-slate-700 font-medium">
                       Received{' '}
                       <span className="font-semibold text-slate-900">
-                        {formatINR(capitalAlloc?.refundReceived ?? 0)}
+                        {maskFinancialValue(formatINR(capitalAlloc?.refundReceived ?? 0))}
                       </span>
                     </div>
                     <div className="text-amber-800 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                      Pending {formatINR(capitalAlloc?.refundPending ?? 0)}
+                      Pending {maskFinancialValue(formatINR(capitalAlloc?.refundPending ?? 0))}
                     </div>
                   </div>
                 </>
@@ -474,7 +490,7 @@ export const DashboardPage: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm sm:text-base font-bold text-slate-900">Return waterfall</h3>
                 <span className="md:hidden text-xs font-bold text-[#0e4b3e]">
-                  Net {formatINR(waterfall?.netProfit ?? 0)}
+                  Net {maskFinancialValue(formatINR(waterfall?.netProfit ?? 0))}
                 </span>
               </div>
 
@@ -488,7 +504,7 @@ export const DashboardPage: React.FC = () => {
                         Gross rev.
                       </div>
                       <div className="text-sm sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
-                        {formatINR(waterfall?.grossRevenue ?? 0)}
+                        {maskFinancialValue(formatINR(waterfall?.grossRevenue ?? 0))}
                       </div>
                     </div>
                     <div>
@@ -496,7 +512,7 @@ export const DashboardPage: React.FC = () => {
                         Gross profit
                       </div>
                       <div className="text-sm sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
-                        {formatINR(waterfall?.grossProfit ?? 0)}
+                        {maskFinancialValue(formatINR(waterfall?.grossProfit ?? 0))}
                       </div>
                     </div>
                     <div>
@@ -504,16 +520,16 @@ export const DashboardPage: React.FC = () => {
                         Commissions
                       </div>
                       <div className="text-sm sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
-                        {formatINR(waterfall?.commissions ?? 0)}
+                        {maskFinancialValue(formatINR(waterfall?.commissions ?? 0))}
                       </div>
                     </div>
                   </div>
 
                   <div className="pt-2 text-[11px] sm:text-xs text-slate-500 border-t border-slate-100">
-                    {formatINR(waterfall?.grossProfit ?? 0)} gross profit –{' '}
-                    {formatINR(waterfall?.commissions ?? 0)} commissions ={' '}
+                    {maskFinancialValue(formatINR(waterfall?.grossProfit ?? 0))} gross profit –{' '}
+                    {maskFinancialValue(formatINR(waterfall?.commissions ?? 0))} commissions ={' '}
                     <span className="font-semibold text-slate-700">
-                      {formatINR(waterfall?.netProfit ?? 0)} net profit
+                      {maskFinancialValue(formatINR(waterfall?.netProfit ?? 0))} net profit
                     </span>
                   </div>
                 </>
@@ -621,10 +637,14 @@ export const DashboardPage: React.FC = () => {
                 </div>
                 <span
                   className={`md:hidden font-bold text-xs ${
-                    ipoPortfolioTotalNet < 0 ? 'text-rose-600' : 'text-[#0e4b3e]'
+                    hideFinancials
+                      ? 'text-slate-500'
+                      : ipoPortfolioTotalNet < 0
+                        ? 'text-rose-600'
+                        : 'text-[#0e4b3e]'
                   }`}
                 >
-                  {formatINR(ipoPortfolioTotalNet)}
+                  {maskFinancialValue(formatINR(ipoPortfolioTotalNet))}
                 </span>
               </div>
 
@@ -650,22 +670,30 @@ export const DashboardPage: React.FC = () => {
                           </span>
                           <span
                             className={`shrink-0 text-[11px] font-semibold ${
-                              row.roiPercentage < 0 ? 'text-rose-600' : 'text-emerald-700'
+                              hideFinancials
+                                ? 'text-slate-400'
+                                : row.roiPercentage < 0
+                                  ? 'text-rose-600'
+                                  : 'text-emerald-700'
                             }`}
                           >
-                            {row.roiPercentage.toFixed(2)}% ROI
+                            {hideFinancials ? `${HIDDEN_PERCENT} ROI` : `${row.roiPercentage.toFixed(2)}% ROI`}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="text-slate-500">
-                            Allotted {formatINR(row.allottedAmount)}
+                            Allotted {maskFinancialValue(formatINR(row.allottedAmount))}
                           </span>
                           <span
                             className={`font-semibold ${
-                              row.netProfit < 0 ? 'text-rose-600' : 'text-slate-900'
+                              hideFinancials
+                                ? 'text-slate-500'
+                                : row.netProfit < 0
+                                  ? 'text-rose-600'
+                                  : 'text-slate-900'
                             }`}
                           >
-                            Net {formatINR(row.netProfit)}
+                            Net {maskFinancialValue(formatINR(row.netProfit))}
                           </span>
                         </div>
                       </Link>
@@ -694,20 +722,30 @@ export const DashboardPage: React.FC = () => {
                               {row.companyName}
                             </Link>
                           </td>
-                          <td className="py-2.5 text-slate-600">{formatINR(row.allottedAmount)}</td>
+                          <td className="py-2.5 text-slate-600">
+                            {maskFinancialValue(formatINR(row.allottedAmount))}
+                          </td>
                           <td
                             className={`py-2.5 font-medium ${
-                              row.netProfit < 0 ? 'text-rose-600' : 'text-slate-900'
+                              hideFinancials
+                                ? 'text-slate-500'
+                                : row.netProfit < 0
+                                  ? 'text-rose-600'
+                                  : 'text-slate-900'
                             }`}
                           >
-                            {formatINR(row.netProfit)}
+                            {maskFinancialValue(formatINR(row.netProfit))}
                           </td>
                           <td
                             className={`py-2.5 text-right font-semibold ${
-                              row.roiPercentage < 0 ? 'text-rose-600' : 'text-emerald-800'
+                              hideFinancials
+                                ? 'text-slate-400'
+                                : row.roiPercentage < 0
+                                  ? 'text-rose-600'
+                                  : 'text-emerald-800'
                             }`}
                           >
-                            {row.roiPercentage.toFixed(2)}%
+                            {hideFinancials ? HIDDEN_PERCENT : `${row.roiPercentage.toFixed(2)}%`}
                           </td>
                         </tr>
                       ))}
@@ -721,10 +759,14 @@ export const DashboardPage: React.FC = () => {
                 <span className="font-medium text-slate-600">Portfolio total</span>
                 <span
                   className={`font-bold text-sm ${
-                    ipoPortfolioTotalNet < 0 ? 'text-rose-600' : 'text-[#0e4b3e]'
+                    hideFinancials
+                      ? 'text-slate-500'
+                      : ipoPortfolioTotalNet < 0
+                        ? 'text-rose-600'
+                        : 'text-[#0e4b3e]'
                   }`}
                 >
-                  {formatINR(ipoPortfolioTotalNet)}
+                  {maskFinancialValue(formatINR(ipoPortfolioTotalNet))}
                 </span>
               </div>
             </CardContent>
@@ -771,18 +813,28 @@ export const DashboardPage: React.FC = () => {
                           </Link>
                           <span
                             className={`font-bold flex-shrink-0 ${
-                              displayValue < 0 ? 'text-rose-600' : 'text-slate-900'
+                              hideFinancials
+                                ? 'text-slate-500'
+                                : displayValue < 0
+                                  ? 'text-rose-600'
+                                  : 'text-slate-900'
                             }`}
                           >
-                            {formatINR(displayValue)}
+                            {maskFinancialValue(formatINR(displayValue))}
                           </span>
                         </div>
                         <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full ${
-                              displayValue < 0 ? 'bg-rose-500' : 'bg-[#0e4b3e]'
+                              hideFinancials
+                                ? 'bg-slate-300'
+                                : displayValue < 0
+                                  ? 'bg-rose-500'
+                                  : 'bg-[#0e4b3e]'
                             }`}
-                            style={{ width: `${barWidthPct.toFixed(1)}%` }}
+                            style={{
+                              width: hideFinancials ? '0%' : `${barWidthPct.toFixed(1)}%`,
+                            }}
                           />
                         </div>
                       </div>

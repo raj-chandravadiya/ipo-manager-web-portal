@@ -18,6 +18,7 @@ import {
 } from '@/services/api';
 import type { Application } from '@/types';
 import { useData } from '@/context/DataContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, getApplicationStatusVariant } from '@/components/ui/Badge';
@@ -28,6 +29,7 @@ export const FundingSourceDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { refreshFundingSources } = useData();
+  const { formatMobile } = usePrivacy();
 
   // Funding details loaded directly from Backend API (zero frontend calculations)
   const [source, setSource] = useState<FundingSourceDetailData | null>(null);
@@ -332,7 +334,7 @@ export const FundingSourceDetailPage: React.FC = () => {
             </div>
             <div className="flex items-center justify-between gap-1.5">
               <span className="text-sm font-bold font-mono text-slate-900 truncate">
-                {source.mobileNumber || source.dematAccount?.mobileNumber || '—'}
+                {formatMobile(source.mobileNumber || source.dematAccount?.mobileNumber, '—')}
               </span>
               {(source.mobileNumber || source.dematAccount?.mobileNumber) && (
                 <button
@@ -534,7 +536,7 @@ export const FundingSourceDetailPage: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between mt-1">
                     <span className="font-mono text-xs font-medium text-slate-900">
-                      {source.mobileNumber || source.dematAccount?.mobileNumber || '—'}
+                      {formatMobile(source.mobileNumber || source.dematAccount?.mobileNumber, '—')}
                     </span>
                     {(source.mobileNumber || source.dematAccount?.mobileNumber) && (
                       <button

@@ -1,8 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, KeyRound, ShieldCheck, Lock, ChevronRight, X, Sun, Moon } from 'lucide-react';
+import {
+  LogOut,
+  KeyRound,
+  ShieldCheck,
+  Lock,
+  ChevronRight,
+  X,
+  Sun,
+  Moon,
+  EyeOff,
+  Wallet,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardHeader, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -24,8 +36,22 @@ interface ToastState {
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, logout, changePassword } = useAuth();
+  const { user, logout, changePassword, refreshProfile } = useAuth();
   const { theme, isDark, setTheme } = useTheme();
+  const {
+    maskIdentity,
+    hideFinancials,
+    toggleMaskIdentity,
+    toggleHideFinancials,
+    formatPan,
+    formatMobile,
+  } = usePrivacy();
+
+  useEffect(() => {
+    if (user && !user.panNumber) {
+      void refreshProfile().catch(() => {});
+    }
+  }, [user, refreshProfile]);
 
   // Change Password State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -235,6 +261,30 @@ export const ProfilePage: React.FC = () => {
     </form>
   );
 
+  const renderPrivacyToggle = (
+    checked: boolean,
+    onToggle: () => void,
+    label: string,
+    compact = false,
+  ) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className={`relative inline-flex items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#0e4b3e]/30 cursor-pointer shrink-0 ${
+        compact ? 'w-11 h-6' : 'w-12 h-6'
+      } ${checked ? 'bg-[#0e4b3e]' : 'bg-slate-200'}`}
+    >
+      <span
+        className={`inline-block rounded-full bg-white shadow-xs transition-transform ${
+          compact ? 'w-4 h-4' : 'w-4.5 h-4.5'
+        } ${checked ? 'translate-x-6' : 'translate-x-1'}`}
+      />
+    </button>
+  );
+
   const renderThemeToggle = (compact = false) => (
     <div
       className={`inline-flex items-center p-1 bg-slate-100 border border-slate-200/80 shrink-0 ${
@@ -336,7 +386,7 @@ export const ProfilePage: React.FC = () => {
               PAN NUMBER
             </div>
             <div className="text-sm font-bold font-mono tracking-wide text-slate-900 truncate">
-              {user?.panNumber || user?.maskedPan || '—'}
+              {formatPan(user?.panNumber, '—')}
             </div>
             <div className="text-[11px] text-slate-500">KYC verified</div>
           </div>
@@ -346,13 +396,13 @@ export const ProfilePage: React.FC = () => {
               MOBILE
             </div>
             <div className="text-sm font-bold font-mono text-slate-900 truncate">
-              {user?.mobileNumber || '—'}
+              {formatMobile(user?.mobileNumber, '—')}
             </div>
             <div className="text-[11px] text-slate-500">Registered contact</div>
           </div>
         </div>
 
-        {/* Appearance Switcher Row (Frontend localStorage only) */}
+        {/* Appearance Switcher Row (Frontend only) */}
         <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[#e8f5ee] text-[#0e4b3e] flex items-center justify-center shrink-0">
@@ -367,6 +417,47 @@ export const ProfilePage: React.FC = () => {
           </div>
 
           {renderThemeToggle(true)}
+        </div>
+
+        {/* Privacy Config 1: Mask PAN & Mobile */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#e8f5ee] text-[#0e4b3e] flex items-center justify-center shrink-0">
+              <EyeOff className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900">Mask PAN &amp; mobile</div>
+              <div className="text-[11px] text-slate-500 truncate">
+                {maskIdentity ? 'Identity details masked' : 'Showing full PAN & mobile'}
+              </div>
+            </div>
+          </div>
+
+          {renderPrivacyToggle(maskIdentity, toggleMaskIdentity, 'Toggle PAN and mobile masking', true)}
+        </div>
+
+        {/* Privacy Config 2: Hide Profit & Settlement Data */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#e8f5ee] text-[#0e4b3e] flex items-center justify-center shrink-0">
+              <Wallet className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900">Hide dashboard profit</div>
+              <div className="text-[11px] text-slate-500 truncate">
+                {hideFinancials
+                  ? 'Dashboard profit & income hidden'
+                  : 'Showing dashboard profit metrics'}
+              </div>
+            </div>
+          </div>
+
+          {renderPrivacyToggle(
+            hideFinancials,
+            toggleHideFinancials,
+            'Toggle hiding profit, settled price, and income data',
+            true,
+          )}
         </div>
 
         {/* Tappable Security Action Row -> Opens Bottom-Sheet Change Password Modal */}
@@ -469,13 +560,13 @@ export const ProfilePage: React.FC = () => {
                     <tr>
                       <td className="px-4 py-3 text-slate-600 font-medium">Mobile number</td>
                       <td className="px-4 py-3 text-slate-900 font-mono text-xs">
-                        {user?.mobileNumber || '—'}
+                        {formatMobile(user?.mobileNumber, '—')}
                       </td>
                     </tr>
                     <tr>
                       <td className="px-4 py-3 text-slate-600 font-medium">PAN Number</td>
                       <td className="px-4 py-3 text-slate-900 font-mono text-xs font-semibold tracking-wider">
-                        {user?.panNumber || user?.maskedPan || '—'}
+                        {formatPan(user?.panNumber, '—')}
                       </td>
                     </tr>
                     <tr>
@@ -527,7 +618,47 @@ export const ProfilePage: React.FC = () => {
             </CardContent>
           </Card>
 
-          {/* Card 2B: Change Password */}
+          {/* Card 2B: Privacy Preferences (Frontend Only) */}
+          <Card>
+            <CardHeader
+              title="Privacy controls"
+              action={
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+                  <EyeOff className="w-4 h-4 text-[#0e4b3e]" />
+                  <span>Display</span>
+                </div>
+              }
+            />
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-semibold text-slate-900">Mask PAN &amp; mobile number</div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Hide full PAN and mobile digits across accounts, applications, and modals.
+                  </p>
+                </div>
+
+                {renderPrivacyToggle(maskIdentity, toggleMaskIdentity, 'Toggle PAN and mobile masking')}
+              </div>
+
+              <div className="border-t border-slate-100 pt-4 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-semibold text-slate-900">Hide dashboard profit &amp; income</div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Mask profit, capital, commissions, ROI, and income metrics on the Dashboard.
+                  </p>
+                </div>
+
+                {renderPrivacyToggle(
+                  hideFinancials,
+                  toggleHideFinancials,
+                  'Toggle hiding profit, settled price, and income data',
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Card 2C: Change Password */}
           <Card>
           <CardHeader
             title="Change password"

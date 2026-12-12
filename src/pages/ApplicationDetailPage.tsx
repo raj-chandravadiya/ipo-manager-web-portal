@@ -2,15 +2,17 @@ import React from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { AlertTriangle, Info, ArrowLeft } from 'lucide-react';
 import { useData } from '@/context/DataContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { formatINR, maskMobile, maskPAN } from '@/utils/formatters';
+import { formatINR } from '@/utils/formatters';
 
 export const ApplicationDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { applications } = useData();
+  const { formatPan, formatMobile } = usePrivacy();
 
   const appId = Number(id);
   // Default to APP-SS-103 (id: 3) if not found or matched
@@ -204,7 +206,7 @@ export const ApplicationDetailPage: React.FC = () => {
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-500">PAN</span>
                   <span className="font-mono text-slate-900">
-                    {app.dematAccount.panNumber ? maskPAN(app.dematAccount.panNumber) : 'Not stored'}
+                    {formatPan(app.dematAccount.panNumber, 'Not stored')}
                   </span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
@@ -213,7 +215,9 @@ export const ApplicationDetailPage: React.FC = () => {
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-500">Holder mobile</span>
-                  <span className="font-mono text-slate-900">{maskMobile(app.dematAccount.mobileNumber)}</span>
+                  <span className="font-mono text-slate-900">
+                    {formatMobile(app.dematAccount.mobileNumber, 'Not stored')}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-500">Registrar identifier</span>
