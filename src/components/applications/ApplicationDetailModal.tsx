@@ -9,6 +9,7 @@ import {
   Banknote,
   ShieldCheck,
   Loader2,
+  Trash2,
 } from 'lucide-react';
 import { ipoApi } from '@/services/api';
 import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
@@ -19,12 +20,14 @@ interface ApplicationDetailModalProps {
   application: Application | null;
   isOpen: boolean;
   onClose: () => void;
+  onDelete?: (application: Application) => void;
 }
 
 export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   application,
   isOpen,
   onClose,
+  onDelete,
 }) => {
   const [cmpLoading, setCmpLoading] = useState(false);
   const [liveCmp, setLiveCmp] = useState<{
@@ -833,7 +836,19 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         </div>
 
         {/* ================= MODAL FOOTER ================= */}
-        <div className="px-4 py-3 sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-4">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
+          {onDelete ? (
+            <button
+              type="button"
+              onClick={() => onDelete(app)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Application</span>
+            </button>
+          ) : (
+            <div />
+          )}
           <button
             type="button"
             onClick={onClose}

@@ -612,6 +612,9 @@ export const applicationApi = {
   closeApplication: (id: number): Promise<ApiResponse<Application>> => {
     return api.post(`/applications/${id}/close`) as unknown as Promise<ApiResponse<Application>>;
   },
+  deleteApplication: (id: number): Promise<ApiResponse<null>> => {
+    return api.delete(`/applications/${id}`) as unknown as Promise<ApiResponse<null>>;
+  },
 };
 
 export interface AllotmentCheckResult {

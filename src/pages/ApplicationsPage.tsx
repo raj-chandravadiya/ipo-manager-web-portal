@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Clock,
   CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
@@ -34,6 +35,7 @@ import { Toast } from '@/components/ui/Toast';
 import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
 import { SettleApplicationModal } from '@/components/applications/SettleApplicationModal';
 import { CloseApplicationModal } from '@/components/applications/CloseApplicationModal';
+import { DeleteApplicationModal } from '@/components/applications/DeleteApplicationModal';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 import { formatINR, formatDate } from '@/utils/formatters';
 
@@ -56,7 +58,7 @@ const VALID_APPLICATION_STATUS_TABS = new Set([
 export const ApplicationsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { ipos, refreshApplications } = useData();
+  const { ipos, refreshApplications, refreshDematAccounts, refreshFundingSources } = useData();
 
   const initialStatusParam = (searchParams.get('status') || '').toUpperCase();
   const initialStatus = VALID_APPLICATION_STATUS_TABS.has(initialStatusParam)
@@ -87,6 +89,9 @@ export const ApplicationsPage: React.FC = () => {
 
   // Application for "Close Application" Confirmation Modal
   const [closingApp, setClosingApp] = useState<Application | null>(null);
+
+  // Application for "Delete Application" Confirmation Modal
+  const [deletingApp, setDeletingApp] = useState<Application | null>(null);
 
   // Application for "Add Manual Allotment" Modal
   const [manualAllotmentApp, setManualAllotmentApp] = useState<Application | null>(null);
@@ -791,6 +796,20 @@ export const ApplicationsPage: React.FC = () => {
                                   </button>
                                 </div>
                               )}
+
+                              <div className="py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuId(null);
+                                    setDeletingApp(app);
+                                  }}
+                                  className="w-full flex items-center px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 mr-2 text-red-500" />
+                                  <span>Delete Application</span>
+                                </button>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -1534,6 +1553,20 @@ export const ApplicationsPage: React.FC = () => {
                                   </button>
                                 </div>
                               )}
+
+                              <div className="py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuId(null);
+                                    setDeletingApp(app);
+                                  }}
+                                  className="w-full flex items-center px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 mr-2 text-red-500" />
+                                  <span>Delete Application</span>
+                                </button>
+                              </div>
                             </div>
                           )}
                         </td>
@@ -1587,6 +1620,39 @@ export const ApplicationsPage: React.FC = () => {
         isOpen={selectedApp !== null}
         application={selectedApp ? applications.find((a) => a.id === selectedApp.id) || selectedApp : null}
         onClose={() => setSelectedApp(null)}
+        onDelete={(app) => {
+          setSelectedApp(null);
+          setDeletingApp(app);
+        }}
+      />
+
+      {/* Delete Application Confirmation Modal */}
+      <DeleteApplicationModal
+        isOpen={deletingApp !== null}
+        application={deletingApp}
+        onClose={() => setDeletingApp(null)}
+        onSuccess={(deletedId) => {
+          setAllotmentResults((prev) => {
+            const next = { ...prev };
+            delete next[deletedId];
+            return next;
+          });
+          setAllotmentErrors((prev) => {
+            const next = { ...prev };
+            delete next[deletedId];
+            return next;
+          });
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Application Deleted',
+            message: 'Application and all related records have been permanently deleted.',
+          });
+          fetchApplicationsByStatus(statusFilter, ipoFilter);
+          refreshApplications();
+          refreshDematAccounts();
+          refreshFundingSources();
+        }}
       />
 
       {/* Settle Application Modal */}
