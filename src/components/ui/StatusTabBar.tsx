@@ -51,7 +51,7 @@ export const StatusTabBar: React.FC<StatusTabBarProps> = ({
             aria-selected={isSelected}
             onClick={() => onChange(opt.value)}
             className={cn(
-              'relative min-w-0 px-1.5 sm:px-4 md:flex-none md:px-5 py-2.5 text-[11px] sm:text-sm leading-tight text-center flex items-center justify-center transition-colors whitespace-normal sm:whitespace-nowrap cursor-pointer select-none',
+              'relative min-w-0 px-1.5 sm:px-4 md:flex-none md:px-5 py-2.5 text-[11px] sm:text-sm leading-tight text-center flex items-center justify-center transition-colors whitespace-normal sm:whitespace-nowrap cursor-pointer select-none bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0e4b3e]/40 dark:focus-visible:ring-emerald-400/40',
               opt.mobileFlexClass || 'flex-1',
               isSelected
                 ? 'text-[#0e4b3e] dark:text-emerald-400 font-bold'

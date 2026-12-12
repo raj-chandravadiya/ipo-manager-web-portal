@@ -389,18 +389,6 @@ export const IposPage: React.FC = () => {
       {/* Main Table Card - Outer box removed on mobile so cards span full width */}
       <Card className="bg-transparent border-0 shadow-none md:bg-white md:border md:border-surface-border md:shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
         <CardContent className="p-0 md:p-6 space-y-4 md:space-y-5">
-          {/* Topbar Status Section Switcher */}
-          <StatusTabBar
-            options={IPO_STATUS_TABS}
-            value={statusFilter}
-            onChange={handleStatusChange}
-          />
-
-          <div
-            ref={menuContainerRef}
-            {...swipeHandlers}
-            className="space-y-4 md:space-y-5 min-h-[calc(100dvh-13rem)] md:min-h-0 touch-pan-y overscroll-x-contain"
-          >
           {/* Mobile Compact Toolbar */}
           <div className="md:hidden space-y-3">
             {/* Segment Switcher + Search Icon Button */}
@@ -447,7 +435,7 @@ export const IposPage: React.FC = () => {
             </div>
 
             {(showMobileSearch || searchQuery) && (
-              <div className="relative">
+              <div className="relative animate-section-enter">
                 <Input
                   placeholder="Search by company or symbol"
                   value={searchQuery}
@@ -526,6 +514,19 @@ export const IposPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Topbar Status Section Switcher (Below Segment & Search Row) */}
+          <StatusTabBar
+            options={IPO_STATUS_TABS}
+            value={statusFilter}
+            onChange={handleStatusChange}
+          />
+
+          <div
+            ref={menuContainerRef}
+            {...swipeHandlers}
+            className="space-y-4 md:space-y-5 min-h-[calc(100dvh-13rem)] md:min-h-0 touch-pan-y overscroll-x-contain"
+          >
 
           {/* Mobile Card List (Single-Column Full Width) */}
           <div className="md:hidden space-y-3">

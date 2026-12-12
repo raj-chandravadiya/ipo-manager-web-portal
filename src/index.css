@@ -120,7 +120,29 @@ html.dark :where(.border-surface-border, .border-slate-200, .border-slate-200\/6
   border-color: #263244;
 }
 
-html.dark :where(.border-slate-100, .divide-slate-100 > :not([hidden]) ~ :not([hidden]), .divide-slate-200\/80 > :not([hidden]) ~ :not([hidden]), .divide-slate-50 > :not([hidden]) ~ :not([hidden])) {
+@media (min-width: 768px) {
+  html.dark :where(.md\:bg-white) {
+    background-color: #111a2e;
+  }
+  html.dark :where(.md\:border-surface-border) {
+    border-color: #263244;
+  }
+}
+
+@media (min-width: 1024px) {
+  html.dark :where(.lg\:bg-slate-200\/80) {
+    background-color: #293548;
+  }
+  html.dark :where(.lg\:border-slate-200\/90) {
+    border-color: #263244;
+  }
+}
+
+html.dark :where(.border-slate-100) {
+  border-color: #1e293b;
+}
+
+html.dark :where(.divide-slate-50, .divide-slate-100, .divide-slate-200, .divide-slate-200\/80) > :not([hidden]) ~ :not([hidden]) {
   border-color: #1e293b;
 }
 
