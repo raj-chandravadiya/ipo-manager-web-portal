@@ -30,7 +30,7 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { StatusTabBar, useHorizontalSwipe, type StatusTabOption } from '@/components/ui/StatusTabBar';
+import { StatusTabBar, SwipeTabPager, type StatusTabOption } from '@/components/ui/StatusTabBar';
 import { Toast } from '@/components/ui/Toast';
 import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
 import { SettleApplicationModal } from '@/components/applications/SettleApplicationModal';
@@ -58,16 +58,33 @@ const VALID_APPLICATION_STATUS_TABS = new Set([
 export const ApplicationsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { ipos, refreshApplications, refreshDematAccounts, refreshFundingSources } = useData();
+  const {
+    ipos,
+    applications: contextApplications,
+    refreshApplications,
+    refreshDematAccounts,
+    refreshFundingSources,
+  } = useData();
 
   const initialStatusParam = (searchParams.get('status') || '').toUpperCase();
   const initialStatus = VALID_APPLICATION_STATUS_TABS.has(initialStatusParam)
     ? initialStatusParam
     : 'PENDING';
 
-  const [applications, setApplications] = useState<Application[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [appsByStatus, setAppsByStatus] = useState<
+    Record<
+      string,
+      {
+        items: Application[];
+        total: number;
+        loaded: boolean;
+        loading: boolean;
+        filterSig: string;
+      }
+    >
+  >({});
+  const appsByStatusRef = useRef(appsByStatus);
+  appsByStatusRef.current = appsByStatus;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [ipoFilter, setIpoFilter] = useState('ALL');
@@ -131,26 +148,33 @@ export const ApplicationsPage: React.FC = () => {
           const result = res.data;
           setAllotmentResults((prev) => ({ ...prev, [app.id]: result }));
           if (result.status === 'ALLOTTED' || result.status === 'NOT_ALLOTTED') {
-            setApplications((prev) =>
-              prev.map((row) => {
-                if (row.id !== app.id) return row;
-                const price = Number(row.ipo?.maxPrice || 0);
-                const allottedAmount =
-                  price > 0
-                    ? Number((result.sharesAllotted * price).toFixed(2))
-                    : row.allottedAmount;
-                const refundAmount = Math.max(
-                  0,
-                  Number(((row.appliedAmount || 0) - allottedAmount).toFixed(2)),
-                );
-                return {
-                  ...row,
-                  sharesAllotted: result.sharesAllotted,
-                  allottedAmount,
-                  refundAmount,
+            setAppsByStatus((prev) => {
+              const next: typeof prev = {};
+              for (const [k, entry] of Object.entries(prev)) {
+                next[k] = {
+                  ...entry,
+                  items: entry.items.map((row) => {
+                    if (row.id !== app.id) return row;
+                    const price = Number(row.ipo?.maxPrice || 0);
+                    const allottedAmount =
+                      price > 0
+                        ? Number((result.sharesAllotted * price).toFixed(2))
+                        : row.allottedAmount;
+                    const refundAmount = Math.max(
+                      0,
+                      Number(((row.appliedAmount || 0) - allottedAmount).toFixed(2)),
+                    );
+                    return {
+                      ...row,
+                      sharesAllotted: result.sharesAllotted,
+                      allottedAmount,
+                      refundAmount,
+                    };
+                  }),
                 };
-              }),
-            );
+              }
+              return next;
+            });
           }
           return result;
         }
@@ -202,21 +226,28 @@ export const ApplicationsPage: React.FC = () => {
       const cmpRes = await ipoApi.getBatchIpoCurrentPrices(staleIpoIds);
       if (cmpRes?.success && cmpRes.data?.items) {
         const byId = new Map(cmpRes.data.items.map((item) => [item.id, item]));
-        setApplications((prev) =>
-          prev.map((appItem) => {
-            const updated = appItem.ipo?.id ? byId.get(appItem.ipo.id) : undefined;
-            if (!updated || !appItem.ipo) return appItem;
-            return {
-              ...appItem,
-              ipo: {
-                ...appItem.ipo,
-                currentPrice: updated.currentPrice,
-                currentPercentage: updated.currentPercentage,
-                currentPriceFetchedAt: updated.currentPriceFetchedAt,
-              },
+        setAppsByStatus((prev) => {
+          const next: typeof prev = {};
+          for (const [k, entry] of Object.entries(prev)) {
+            next[k] = {
+              ...entry,
+              items: entry.items.map((appItem) => {
+                const updated = appItem.ipo?.id ? byId.get(appItem.ipo.id) : undefined;
+                if (!updated || !appItem.ipo) return appItem;
+                return {
+                  ...appItem,
+                  ipo: {
+                    ...appItem.ipo,
+                    currentPrice: updated.currentPrice,
+                    currentPercentage: updated.currentPercentage,
+                    currentPriceFetchedAt: updated.currentPriceFetchedAt,
+                  },
+                };
+              }),
             };
-          }),
-        );
+          }
+          return next;
+        });
       }
     } catch {
       // ignore transient error cleanly and keep cached values
@@ -229,38 +260,109 @@ export const ApplicationsPage: React.FC = () => {
     }
   }, []);
 
-  const fetchApplicationsByStatus = useCallback(async (status: string, ipoId?: string) => {
-    setLoading(true);
-    setAllotmentResults({});
-    setAllotmentErrors({});
-    setCheckingAllotmentIds({});
-    try {
-      const params: ApplicationQueryParams = {
-        status,
-        limit: 100,
-      };
-      if (ipoId && ipoId !== 'ALL') {
-        params.ipoId = Number(ipoId);
+  const ipoFilterRef = useRef(ipoFilter);
+  ipoFilterRef.current = ipoFilter;
+
+  const fetchApplicationsByStatus = useCallback(
+    async (status: string, ipoId?: string, isPrefetch = false) => {
+      const requestSig = ipoId || 'ALL';
+      const existing = appsByStatusRef.current[status];
+
+      if (isPrefetch && existing?.loaded && existing.filterSig === requestSig) {
+        return;
       }
-      const res = await applicationApi.getApplications(params);
-      if (res && res.success && res.data?.applications) {
-        setApplications(res.data.applications);
-        setTotalCount(res.data.total ?? res.data.applications.length);
-        if (status === 'LISTED' || status === 'SETTLED' || status === 'CLOSED') {
-          void refreshStaleCmpForApps(res.data.applications);
+
+      if (!isPrefetch) {
+        setAllotmentResults({});
+        setAllotmentErrors({});
+        setCheckingAllotmentIds({});
+      }
+
+      setAppsByStatus((prev) => {
+        const cur = prev[status];
+        const keepOld = cur && cur.filterSig === requestSig && cur.loaded;
+        return {
+          ...prev,
+          [status]: {
+            items: keepOld ? cur.items : [],
+            total: keepOld ? cur.total : 0,
+            loaded: Boolean(keepOld),
+            loading: !keepOld || !isPrefetch,
+            filterSig: requestSig,
+          },
+        };
+      });
+
+      try {
+        const params: ApplicationQueryParams = {
+          status,
+          limit: 100,
+        };
+        if (ipoId && ipoId !== 'ALL') {
+          params.ipoId = Number(ipoId);
         }
-      } else {
-        setApplications([]);
-        setTotalCount(0);
+        const res = await applicationApi.getApplications(params);
+        if (ipoFilterRef.current !== requestSig) return;
+
+        if (res && res.success && res.data?.applications) {
+          const items = res.data.applications;
+          setAppsByStatus((prev) => ({
+            ...prev,
+            [status]: {
+              items,
+              total: res.data.total ?? items.length,
+              loaded: true,
+              loading: false,
+              filterSig: requestSig,
+            },
+          }));
+          if (!isPrefetch && (status === 'LISTED' || status === 'SETTLED' || status === 'CLOSED')) {
+            void refreshStaleCmpForApps(items);
+          }
+        } else {
+          setAppsByStatus((prev) => ({
+            ...prev,
+            [status]: {
+              items: [],
+              total: 0,
+              loaded: true,
+              loading: false,
+              filterSig: requestSig,
+            },
+          }));
+        }
+      } catch (err) {
+        if (!isPrefetch) {
+          console.error('Failed to fetch applications for status:', status, err);
+          setAppsByStatus((prev) => ({
+            ...prev,
+            [status]: {
+              items: [],
+              total: 0,
+              loaded: true,
+              loading: false,
+              filterSig: requestSig,
+            },
+          }));
+        }
+      } finally {
+        if (ipoFilterRef.current === requestSig) {
+          setAppsByStatus((prev) => {
+            const cur = prev[status];
+            if (!cur) return prev;
+            return {
+              ...prev,
+              [status]: {
+                ...cur,
+                loading: false,
+              },
+            };
+          });
+        }
       }
-    } catch (err) {
-      console.error('Failed to fetch applications for status:', status, err);
-      setApplications([]);
-      setTotalCount(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [refreshStaleCmpForApps]);
+    },
+    [refreshStaleCmpForApps],
+  );
 
   const handleCheckSingleAllotment = useCallback(
     async (app: Application, force = false) => {
@@ -287,9 +389,17 @@ export const ApplicationsPage: React.FC = () => {
     [checkSingleApplicationAllotment, refreshApplications, fetchApplicationsByStatus, statusFilter, ipoFilter],
   );
 
-  // Trigger API call on mount and whenever statusFilter or ipoFilter changes
+  // Fetch active tab and silently pre-warm immediate neighbor tabs so parallel swiping is instant
   useEffect(() => {
-    fetchApplicationsByStatus(statusFilter, ipoFilter);
+    void fetchApplicationsByStatus(statusFilter, ipoFilter, false);
+
+    const activeIdx = APPLICATION_STATUS_TABS.findIndex((t) => t.value === statusFilter);
+    if (activeIdx !== -1) {
+      const prevTab = APPLICATION_STATUS_TABS[activeIdx - 1];
+      const nextTab = APPLICATION_STATUS_TABS[activeIdx + 1];
+      if (prevTab) void fetchApplicationsByStatus(prevTab.value, ipoFilter, true);
+      if (nextTab) void fetchApplicationsByStatus(nextTab.value, ipoFilter, true);
+    }
   }, [statusFilter, ipoFilter, fetchApplicationsByStatus]);
 
   // Three-dots dropdown menu state
@@ -317,12 +427,6 @@ export const ApplicationsPage: React.FC = () => {
     setActiveMenuId(null);
   };
 
-  const swipeHandlers = useHorizontalSwipe({
-    options: APPLICATION_STATUS_TABS,
-    value: statusFilter,
-    onChange: handleStatusChange,
-  });
-
   // Reset search & IPO filter while staying in the current status section
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -331,27 +435,102 @@ export const ApplicationsPage: React.FC = () => {
     setActiveMenuId(null);
   };
 
-  // Filter returned status records by search query
-  const filteredApps = applications.filter((app) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    const matchIpo = app.ipo?.companyName?.toLowerCase().includes(q);
-    const matchHolder = app.dematAccount?.holderName?.toLowerCase().includes(q);
-    const matchRef = app.referenceNumber?.toLowerCase().includes(q);
-    const matchFunding = app.fundingSource?.displayLabel?.toLowerCase().includes(q);
-    return Boolean(matchIpo || matchHolder || matchRef || matchFunding);
-  });
+  // Resolve cached/live records for any tab, falling back to preloaded context apps for neighbors
+  const getTabData = (tabStatus: string) => {
+    const entry = appsByStatus[tabStatus];
+    const hasFreshEntry = entry && entry.filterSig === ipoFilter;
 
-  // Dynamic Column Visibility based on active status filter
-  const showAllottedShares =
-    statusFilter === 'ALLOTMENT' ||
-    statusFilter === 'LISTED' ||
-    statusFilter === 'SETTLED' ||
-    statusFilter === 'CLOSED';
+    let rawItems: Application[];
+    let total: number;
+    let tabLoading: boolean;
 
-  const canCheckAllotmentColumn = statusFilter === 'ALLOTMENT';
+    if (hasFreshEntry && entry.loaded) {
+      rawItems = entry.items;
+      total = entry.total;
+      tabLoading = false;
+    } else if (contextApplications.length > 0 && (!hasFreshEntry || entry.loading)) {
+      rawItems = contextApplications.filter((app) => {
+        const code = (app.status?.code || '').toUpperCase();
+        const matchesStatus =
+          tabStatus === 'ALLOTMENT'
+            ? code === 'ALLOTMENT' ||
+              code === 'ALLOTTED' ||
+              code === 'NOT_ALLOTTED' ||
+              code === 'PARTIALLY_ALLOTTED'
+            : code === tabStatus;
+        const matchesIpo = ipoFilter === 'ALL' || String(app.ipoId) === ipoFilter;
+        return matchesStatus && matchesIpo;
+      });
+      total = rawItems.length;
+      tabLoading = false;
+    } else {
+      rawItems = [];
+      total = 0;
+      tabLoading = !hasFreshEntry || entry.loading;
+    }
 
-  const recheckableAllotmentApps = canCheckAllotmentColumn ? [...filteredApps] : [];
+    const filtered = rawItems.filter((app) => {
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      const matchIpo = app.ipo?.companyName?.toLowerCase().includes(q);
+      const matchHolder = app.dematAccount?.holderName?.toLowerCase().includes(q);
+      const matchRef = app.referenceNumber?.toLowerCase().includes(q);
+      const matchFunding = app.fundingSource?.displayLabel?.toLowerCase().includes(q);
+      return Boolean(matchIpo || matchHolder || matchRef || matchFunding);
+    });
+
+    return { filteredApps: filtered, totalCount: total, loading: tabLoading };
+  };
+
+  const getTabColumnFlags = (tabStatus: string) => {
+    const showAllottedShares =
+      tabStatus === 'ALLOTMENT' ||
+      tabStatus === 'LISTED' ||
+      tabStatus === 'SETTLED' ||
+      tabStatus === 'CLOSED';
+    const canCheckAllotmentColumn = tabStatus === 'ALLOTMENT';
+    const showListingPrice =
+      ENABLE_IPO_PREMIUM_DATA &&
+      (tabStatus === 'LISTED' || tabStatus === 'SETTLED' || tabStatus === 'CLOSED');
+    const showCurrentPrice =
+      ENABLE_IPO_PREMIUM_DATA &&
+      (tabStatus === 'LISTED' || tabStatus === 'SETTLED' || tabStatus === 'CLOSED');
+    const showSellPrice = tabStatus === 'SETTLED' || tabStatus === 'CLOSED';
+    const showRealizedProfit = tabStatus === 'SETTLED' || tabStatus === 'CLOSED';
+    const showNetProfit = tabStatus === 'CLOSED';
+    const showStatus = false;
+    const totalColumnCount =
+      6 +
+      (showAllottedShares ? 1 : 0) +
+      (showListingPrice ? 1 : 0) +
+      (showCurrentPrice ? 1 : 0) +
+      (showSellPrice ? 1 : 0) +
+      (showRealizedProfit ? 1 : 0) +
+      (showNetProfit ? 1 : 0) +
+      (showStatus ? 1 : 0) +
+      1;
+
+    return {
+      showAllottedShares,
+      canCheckAllotmentColumn,
+      showListingPrice,
+      showCurrentPrice,
+      showSellPrice,
+      showRealizedProfit,
+      showNetProfit,
+      showStatus,
+      totalColumnCount,
+    };
+  };
+
+  const activeTabData = getTabData(statusFilter);
+  const activeTabFlags = getTabColumnFlags(statusFilter);
+  const recheckableAllotmentApps = activeTabFlags.canCheckAllotmentColumn
+    ? [...activeTabData.filteredApps]
+    : [];
+  const loading = activeTabData.loading;
+  const filteredApps = activeTabData.filteredApps;
+  const canCheckAllotmentColumn = activeTabFlags.canCheckAllotmentColumn;
 
   const handleCheckAllAllotments = async () => {
     if (isBulkCheckingAllotment) return;
@@ -378,43 +557,6 @@ export const ApplicationsPage: React.FC = () => {
       setIsBulkCheckingAllotment(false);
     }
   };
-
-  const showListingPrice =
-    ENABLE_IPO_PREMIUM_DATA &&
-    (statusFilter === 'LISTED' ||
-      statusFilter === 'SETTLED' ||
-      statusFilter === 'CLOSED');
-
-  const showCurrentPrice =
-    ENABLE_IPO_PREMIUM_DATA &&
-    (statusFilter === 'LISTED' ||
-      statusFilter === 'SETTLED' ||
-      statusFilter === 'CLOSED');
-
-  const showSellPrice =
-    statusFilter === 'SETTLED' ||
-    statusFilter === 'CLOSED';
-
-  const showRealizedProfit =
-    statusFilter === 'SETTLED' ||
-    statusFilter === 'CLOSED';
-
-  const showNetProfit =
-    statusFilter === 'CLOSED';
-
-  const showStatus = false;
-
-  // Compute total column count for table empty state
-  const totalColumnCount =
-    6 +
-    (showAllottedShares ? 1 : 0) +
-    (showListingPrice ? 1 : 0) +
-    (showCurrentPrice ? 1 : 0) +
-    (showSellPrice ? 1 : 0) +
-    (showRealizedProfit ? 1 : 0) +
-    (showNetProfit ? 1 : 0) +
-    (showStatus ? 1 : 0) +
-    1;
 
   const isFiltersActive = searchQuery.trim() !== '' || ipoFilter !== 'ALL';
 
@@ -558,11 +700,28 @@ export const ApplicationsPage: React.FC = () => {
           />
 
           {/* Directory Listing */}
-          <div
-            ref={menuContainerRef}
-            {...swipeHandlers}
-            className="mt-2 min-h-[calc(100dvh-14rem)] md:min-h-0 touch-pan-y overscroll-x-contain"
-          >
+          <SwipeTabPager
+            options={APPLICATION_STATUS_TABS}
+            value={statusFilter}
+            onChange={handleStatusChange}
+            containerRef={menuContainerRef}
+            className="mt-2 min-h-[calc(100dvh-14rem)] md:min-h-0"
+            renderPane={(tabStatus) => {
+              const { filteredApps, totalCount, loading } = getTabData(tabStatus);
+              const {
+                showAllottedShares,
+                canCheckAllotmentColumn,
+                showListingPrice,
+                showCurrentPrice,
+                showSellPrice,
+                showRealizedProfit,
+                showNetProfit,
+                showStatus,
+                totalColumnCount,
+              } = getTabColumnFlags(tabStatus);
+
+              return (
+                <div>
             {/* Mobile Card List (Single-Column Full Width, Fixed Height) */}
             <div className="md:hidden space-y-3">
               {loading ? (
@@ -624,12 +783,12 @@ export const ApplicationsPage: React.FC = () => {
                         app.ipo?.status?.code === 'LISTED'));
 
                   const canSettle =
-                    statusFilter !== 'ALLOTMENT' &&
+                    tabStatus !== 'ALLOTMENT' &&
                     app.status?.code !== 'ALLOTMENT' &&
                     app.status?.code !== 'ALLOTTED' &&
                     (app.status?.code === 'LISTED' ||
                       app.ipo?.status?.code === 'LISTED' ||
-                      statusFilter === 'LISTED') &&
+                      tabStatus === 'LISTED') &&
                     app.status?.code !== 'SETTLED' &&
                     app.settlementStatus?.code !== 'SETTLED' &&
                     app.status?.code !== 'CLOSED' &&
@@ -639,7 +798,7 @@ export const ApplicationsPage: React.FC = () => {
                   const canClose =
                     (app.status?.code === 'SETTLED' ||
                       app.settlementStatus?.code === 'SETTLED' ||
-                      statusFilter === 'SETTLED') &&
+                      tabStatus === 'SETTLED') &&
                     app.status?.code !== 'CLOSED';
 
                   const isMenuOpen = activeMenuId === app.id;
@@ -831,7 +990,7 @@ export const ApplicationsPage: React.FC = () => {
                           {app.lotsApplied} {app.lotsApplied === 1 ? 'Lot' : 'Lots'}
                         </span>
 
-                        {statusFilter === 'LISTED' && ENABLE_IPO_PREMIUM_DATA && (
+                        {tabStatus === 'LISTED' && ENABLE_IPO_PREMIUM_DATA && (
                           <span className="shrink-0 font-semibold text-slate-700 inline-flex items-center gap-1">
                             <span>List {listPriceVal != null ? `₹${listPriceVal}` : '—'}</span>
                             <span>·</span>
@@ -845,7 +1004,7 @@ export const ApplicationsPage: React.FC = () => {
                           </span>
                         )}
 
-                        {statusFilter === 'SETTLED' && (
+                        {tabStatus === 'SETTLED' && (
                           <span className="shrink-0 font-medium text-slate-700 truncate">
                             Gross{' '}
                             <span
@@ -872,7 +1031,7 @@ export const ApplicationsPage: React.FC = () => {
                         </span>
 
                         <div className="shrink-0">
-                          {statusFilter === 'PENDING' ? (
+                          {tabStatus === 'PENDING' ? (
                             ENABLE_IPO_PREMIUM_DATA && (
                               <span
                                 className={`text-[11px] font-semibold ${
@@ -892,7 +1051,7 @@ export const ApplicationsPage: React.FC = () => {
                                   : 'GMP —'}
                               </span>
                             )
-                          ) : statusFilter === 'SETTLED' ? (
+                          ) : tabStatus === 'SETTLED' ? (
                             <span
                               className={`font-semibold text-xs ${
                                 netVal != null
@@ -906,7 +1065,7 @@ export const ApplicationsPage: React.FC = () => {
                                 ? `Net Profit ${netVal >= 0 ? '+' : ''}${formatINR(netVal)}`
                                 : '—'}
                             </span>
-                          ) : statusFilter === 'CLOSED' ? (
+                          ) : tabStatus === 'CLOSED' ? (
                             (app.sharesAllotted || 0) > 0 ? (
                               <span
                                 className={`font-semibold text-xs ${
@@ -1507,12 +1666,12 @@ export const ApplicationsPage: React.FC = () => {
                               </div>
 
                               {/* Settle Application: Available for Listed applications only (never in Alloted / Not Alloted or Pending) */}
-                              {statusFilter !== 'ALLOTMENT' &&
+                              {tabStatus !== 'ALLOTMENT' &&
                                 app.status?.code !== 'ALLOTMENT' &&
                                 app.status?.code !== 'ALLOTTED' &&
                                 (app.status?.code === 'LISTED' ||
                                   app.ipo?.status?.code === 'LISTED' ||
-                                  statusFilter === 'LISTED') &&
+                                  tabStatus === 'LISTED') &&
                                 app.status?.code !== 'SETTLED' &&
                                 app.settlementStatus?.code !== 'SETTLED' &&
                                 app.status?.code !== 'CLOSED' &&
@@ -1536,7 +1695,7 @@ export const ApplicationsPage: React.FC = () => {
                               {/* Close Application: Available in "Settled" status only */}
                               {(app.status?.code === 'SETTLED' ||
                                 app.settlementStatus?.code === 'SETTLED' ||
-                                statusFilter === 'SETTLED') &&
+                                tabStatus === 'SETTLED') &&
                                 app.status?.code !== 'CLOSED' && (
                                 <div className="py-0.5">
                                   <button
@@ -1576,10 +1735,9 @@ export const ApplicationsPage: React.FC = () => {
               </tbody>
             </table>
             </div>
-          </div>
 
           {/* Pagination bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 pt-2">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 pt-4">
             <div>
               Showing {filteredApps.length} of {totalCount} records
             </div>
@@ -1601,6 +1759,10 @@ export const ApplicationsPage: React.FC = () => {
               </button>
             </div>
           </div>
+                </div>
+              );
+            }}
+          />
         </CardContent>
       </Card>
 
@@ -1617,7 +1779,11 @@ export const ApplicationsPage: React.FC = () => {
       {/* Application Detail Modal with 3 Categories & 18 Values */}
       <ApplicationDetailModal
         isOpen={selectedApp !== null}
-        application={selectedApp ? applications.find((a) => a.id === selectedApp.id) || selectedApp : null}
+        application={
+          selectedApp
+            ? activeTabData.filteredApps.find((a) => a.id === selectedApp.id) || selectedApp
+            : null
+        }
         onClose={() => setSelectedApp(null)}
         onDelete={(app) => {
           setSelectedApp(null);

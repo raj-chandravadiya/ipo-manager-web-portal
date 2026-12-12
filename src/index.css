@@ -315,3 +315,18 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Side-by-side parallel ViewPager slides */
+.swipe-pager-slide[data-active='false'] {
+  max-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.swipe-pager-track[data-interacting='true'] .swipe-pager-slide[data-active='false'] {
+  max-height: 85dvh;
+  overflow: hidden;
+  visibility: visible;
+  pointer-events: none;
+}

@@ -15,7 +15,7 @@ import type { IPO } from '@/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { StatusTabBar, useHorizontalSwipe, type StatusTabOption } from '@/components/ui/StatusTabBar';
+import { StatusTabBar, SwipeTabPager, type StatusTabOption } from '@/components/ui/StatusTabBar';
 import { Toast } from '@/components/ui/Toast';
 import { CheckAllotmentModal } from '@/components/ipos/CheckAllotmentModal';
 import { formatCurrency } from '@/utils/formatters';
@@ -95,17 +95,28 @@ export const IposPage: React.FC = () => {
 
   const initial = getInitialFilters();
 
-  // IPO Listing State
-  const [ipos, setIpos] = useState<IPO[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Per-status IPO Cache (enables side-by-side parallel swiping with instant neighbor previews)
+  const [iposByStatus, setIposByStatus] = useState<
+    Record<
+      string,
+      {
+        ipos: IPO[];
+        total: number;
+        totalPages: number;
+        loaded: boolean;
+        loading: boolean;
+        filterSig: string;
+      }
+    >
+  >({});
+  const iposByStatusRef = useRef(iposByStatus);
+  iposByStatusRef.current = iposByStatus;
   const [cmpLoadingIds, setCmpLoadingIds] = useState<Record<number, boolean>>({});
   const cmpRequestVersionRef = useRef(0);
 
   // Pagination State (Default limit: 20 as requested)
   const [page, setPage] = useState<number>(initial.page);
   const [limit, setLimit] = useState<number>(initial.limit);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
 
   // Filter State (Default status: 'OPEN' as requested, NO 'ALL' option)
   const [searchQuery, setSearchQuery] = useState<string>(initial.search);
@@ -262,18 +273,26 @@ export const IposPage: React.FC = () => {
 
       if (batchRes?.success && batchRes.data?.items) {
         const byId = new Map(batchRes.data.items.map((item) => [item.id, item]));
-        setIpos((prev) =>
-          prev.map((row) => {
-            const updated = byId.get(row.id);
-            if (!updated) return row;
-            return {
-              ...row,
-              currentPrice: updated.currentPrice,
-              currentPercentage: updated.currentPercentage,
-              currentPriceFetchedAt: updated.currentPriceFetchedAt,
-            };
-          }),
-        );
+        setIposByStatus((prev) => {
+          const listedEntry = prev.LISTED;
+          if (!listedEntry) return prev;
+          return {
+            ...prev,
+            LISTED: {
+              ...listedEntry,
+              ipos: listedEntry.ipos.map((row) => {
+                const updated = byId.get(row.id);
+                if (!updated) return row;
+                return {
+                  ...row,
+                  currentPrice: updated.currentPrice,
+                  currentPercentage: updated.currentPercentage,
+                  currentPriceFetchedAt: updated.currentPriceFetchedAt,
+                };
+              }),
+            },
+          };
+        });
       }
     } catch (cmpErr) {
       console.warn('Non-blocking batch CMP fetch notice:', cmpErr);
@@ -284,45 +303,107 @@ export const IposPage: React.FC = () => {
     }
   }, []);
 
-  // Fetch IPOs from Backend API (requests only necessary data)
-  const fetchIpos = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await ipoApi.getIpos({
-        page,
-        limit,
-        search: debouncedSearch.trim() || undefined,
-        ipoType: segmentFilter !== 'ALL' ? segmentFilter : undefined,
-        status: statusFilter, // Always sends specific status like 'OPEN', 'UPCOMING', etc.
-      });
+  const currentFilterSig = `${segmentFilter}|${debouncedSearch.trim()}|${limit}`;
+  const filterSigRef = useRef(currentFilterSig);
+  filterSigRef.current = currentFilterSig;
 
-      if (response && response.success && response.data) {
-        const rawIpos = response.data.ipos || [];
-        setIpos(rawIpos);
-        setTotal(response.data.total ?? rawIpos.length);
-        setTotalPages(response.data.totalPages ?? 1);
-        void fetchPaginatedBatchCmp(rawIpos);
+  // Fetch a specific IPO status tab and keep per-status cache updated
+  const fetchIpoTab = useCallback(
+    async (targetStatus: string, targetPage: number, isPrefetch = false) => {
+      const requestSig = `${segmentFilter}|${debouncedSearch.trim()}|${limit}`;
+      const existing = iposByStatusRef.current[targetStatus];
+
+      if (isPrefetch && existing?.loaded && existing.filterSig === requestSig) {
+        return;
       }
-    } catch (err: any) {
-      console.error('Failed to fetch IPOs from backend:', err);
-      const apiError = err as ApiError;
-      setToast({
-        isOpen: true,
-        variant: 'error',
-        title: 'Failed to load IPOs',
-        message:
-          apiError.message ||
-          'Unable to connect to the backend server. Please verify the API is running.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [page, limit, debouncedSearch, segmentFilter, statusFilter, fetchPaginatedBatchCmp]);
 
-  // Re-fetch on filter, limit, or page change
+      setIposByStatus((prev) => {
+        const cur = prev[targetStatus];
+        const keepOld = cur && cur.filterSig === requestSig && cur.loaded;
+        return {
+          ...prev,
+          [targetStatus]: {
+            ipos: keepOld ? cur.ipos : [],
+            total: keepOld ? cur.total : 0,
+            totalPages: keepOld ? cur.totalPages : 1,
+            loaded: Boolean(keepOld),
+            loading: !keepOld || !isPrefetch,
+            filterSig: requestSig,
+          },
+        };
+      });
+
+      try {
+        const response = await ipoApi.getIpos({
+          page: targetPage,
+          limit,
+          search: debouncedSearch.trim() || undefined,
+          ipoType: segmentFilter !== 'ALL' ? segmentFilter : undefined,
+          status: targetStatus,
+        });
+
+        if (filterSigRef.current !== requestSig) return;
+
+        if (response && response.success && response.data) {
+          const rawIpos = response.data.ipos || [];
+          setIposByStatus((prev) => ({
+            ...prev,
+            [targetStatus]: {
+              ipos: rawIpos,
+              total: response.data.total ?? rawIpos.length,
+              totalPages: response.data.totalPages ?? 1,
+              loaded: true,
+              loading: false,
+              filterSig: requestSig,
+            },
+          }));
+          if (!isPrefetch || targetStatus === 'LISTED') {
+            void fetchPaginatedBatchCmp(rawIpos);
+          }
+        }
+      } catch (err: any) {
+        if (isPrefetch) return;
+        console.error('Failed to fetch IPOs from backend:', err);
+        const apiError = err as ApiError;
+        setToast({
+          isOpen: true,
+          variant: 'error',
+          title: 'Failed to load IPOs',
+          message:
+            apiError.message ||
+            'Unable to connect to the backend server. Please verify the API is running.',
+        });
+      } finally {
+        if (filterSigRef.current === requestSig) {
+          setIposByStatus((prev) => {
+            const cur = prev[targetStatus];
+            if (!cur) return prev;
+            return {
+              ...prev,
+              [targetStatus]: {
+                ...cur,
+                loading: false,
+              },
+            };
+          });
+        }
+      }
+    },
+    [limit, debouncedSearch, segmentFilter, fetchPaginatedBatchCmp],
+  );
+
+  // Re-fetch active status tab and warm immediate neighbors so swipe slides show live pages
   useEffect(() => {
-    fetchIpos();
-  }, [fetchIpos]);
+    void fetchIpoTab(statusFilter, page, false);
+
+    const activeIdx = IPO_STATUS_TABS.findIndex((t) => t.value === statusFilter);
+    if (activeIdx !== -1) {
+      const prevTab = IPO_STATUS_TABS[activeIdx - 1];
+      const nextTab = IPO_STATUS_TABS[activeIdx + 1];
+      if (prevTab) void fetchIpoTab(prevTab.value, 1, true);
+      if (nextTab) void fetchIpoTab(nextTab.value, 1, true);
+    }
+  }, [statusFilter, page, fetchIpoTab]);
 
   const [showMobileSearch, setShowMobileSearch] = useState(false);
 
@@ -332,12 +413,6 @@ export const IposPage: React.FC = () => {
     setPage(1);
     setActiveMenuId(null);
   };
-
-  const swipeHandlers = useHorizontalSwipe({
-    options: IPO_STATUS_TABS,
-    value: statusFilter,
-    onChange: handleStatusChange,
-  });
 
   const handleResetFilters = () => {
     setSearchQuery('');
@@ -364,10 +439,6 @@ export const IposPage: React.FC = () => {
       return dateStr;
     }
   };
-
-  // Pagination display indices
-  const startIdx = total === 0 ? 0 : (page - 1) * limit + 1;
-  const endIdx = Math.min(page * limit, total);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -522,11 +593,25 @@ export const IposPage: React.FC = () => {
             onChange={handleStatusChange}
           />
 
-          <div
-            ref={menuContainerRef}
-            {...swipeHandlers}
-            className="space-y-4 md:space-y-5 min-h-[calc(100dvh-13rem)] md:min-h-0 touch-pan-y overscroll-x-contain"
-          >
+          <SwipeTabPager
+            options={IPO_STATUS_TABS}
+            value={statusFilter}
+            onChange={handleStatusChange}
+            containerRef={menuContainerRef}
+            className="min-h-[calc(100dvh-13rem)] md:min-h-0"
+            renderPane={(tabStatus, { isActive }) => {
+              const tabEntry = iposByStatus[tabStatus];
+              const hasFreshSig = tabEntry?.filterSig === currentFilterSig;
+              const ipos = hasFreshSig ? tabEntry.ipos : [];
+              const total = hasFreshSig ? tabEntry.total : 0;
+              const totalPages = hasFreshSig ? tabEntry.totalPages : 1;
+              const loading = !tabEntry || !hasFreshSig || (tabEntry.loading && !tabEntry.loaded);
+              const activePage = isActive ? page : 1;
+              const startIdx = total === 0 ? 0 : (activePage - 1) * limit + 1;
+              const endIdx = Math.min(activePage * limit, total);
+
+              return (
+                <div className="space-y-4 md:space-y-5">
 
           {/* Mobile Card List (Single-Column Full Width) */}
           <div className="md:hidden space-y-3">
@@ -567,15 +652,15 @@ export const IposPage: React.FC = () => {
                     ? 'SME'
                     : ipo.ipoType?.displayName || '';
                 const isUpcomingOpenClosed =
-                  statusFilter === 'UPCOMING' ||
-                  statusFilter === 'OPEN' ||
-                  statusFilter === 'CLOSED';
-                const canApply = ipo.status?.code === 'OPEN' || statusFilter === 'OPEN';
+                  tabStatus === 'UPCOMING' ||
+                  tabStatus === 'OPEN' ||
+                  tabStatus === 'CLOSED';
+                const canApply = ipo.status?.code === 'OPEN' || tabStatus === 'OPEN';
                 const canCheckAllotment =
                   ipo.status?.code === 'ALLOTTED' ||
                   ipo.status?.code === 'LISTED' ||
-                  statusFilter === 'ALLOTTED' ||
-                  statusFilter === 'LISTED';
+                  tabStatus === 'ALLOTTED' ||
+                  tabStatus === 'LISTED';
 
                 const gmpVal =
                   ipo.gmpPrice !== null && ipo.gmpPrice !== undefined
@@ -707,7 +792,7 @@ export const IposPage: React.FC = () => {
                       <span className="font-semibold text-slate-800 truncate">
                         ₹{ipo.minPrice}–{ipo.maxPrice} · {(ipo.lotSize || 0).toLocaleString('en-IN')} shares
                       </span>
-                      {statusFilter === 'LISTED' && ENABLE_IPO_PREMIUM_DATA ? (
+                      {tabStatus === 'LISTED' && ENABLE_IPO_PREMIUM_DATA ? (
                         listPriceVal !== null ? (
                           <span className="shrink-0">
                             <span className="font-medium text-slate-500">List</span>{' '}
@@ -749,7 +834,7 @@ export const IposPage: React.FC = () => {
                           : `List ${formatShortDate(ipo.listingDate)}`}
                       </span>
                       {ENABLE_IPO_PREMIUM_DATA && (
-                        statusFilter === 'LISTED' ? (
+                        tabStatus === 'LISTED' ? (
                           cmpLoadingIds[ipo.id] ? (
                             <span className="shrink-0 inline-flex items-center gap-1 text-slate-400">
                               <Loader2 className="w-3 h-3 animate-spin" />
@@ -810,10 +895,10 @@ export const IposPage: React.FC = () => {
                   <th className="py-3 px-4">Min. Investment</th>
                   {ENABLE_IPO_PREMIUM_DATA && (
                     <th className="py-3 px-4">
-                      {statusFilter === 'LISTED' ? 'Listing Price' : 'GMP'}
+                      {tabStatus === 'LISTED' ? 'Listing Price' : 'GMP'}
                     </th>
                   )}
-                  {ENABLE_IPO_PREMIUM_DATA && statusFilter === 'LISTED' && (
+                  {ENABLE_IPO_PREMIUM_DATA && tabStatus === 'LISTED' && (
                     <th className="py-3 px-4">Current Price</th>
                   )}
                   <th className="py-3 px-4 text-right">Action</th>
@@ -845,7 +930,7 @@ export const IposPage: React.FC = () => {
                           <div className="h-4 bg-slate-200 rounded w-16"></div>
                         </td>
                       )}
-                      {ENABLE_IPO_PREMIUM_DATA && statusFilter === 'LISTED' && (
+                      {ENABLE_IPO_PREMIUM_DATA && tabStatus === 'LISTED' && (
                         <td className="py-3.5 px-4">
                           <div className="h-4 bg-slate-200 rounded w-16"></div>
                         </td>
@@ -858,13 +943,13 @@ export const IposPage: React.FC = () => {
                 ) : ipos.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6 + (ENABLE_IPO_PREMIUM_DATA ? (statusFilter === 'LISTED' ? 2 : 1) : 0)}
+                      colSpan={6 + (ENABLE_IPO_PREMIUM_DATA ? (tabStatus === 'LISTED' ? 2 : 1) : 0)}
                       className="py-14 text-center text-slate-400"
                     >
                       <p className="font-semibold text-slate-700 text-sm">No IPOs found</p>
                       <p className="text-xs text-slate-400 mt-1">
                         No issues match your selected filters in the{' '}
-                        <span className="font-medium text-slate-600">{statusFilter}</span> window.
+                        <span className="font-medium text-slate-600">{tabStatus}</span> window.
                       </p>
                       <button
                         type="button"
@@ -908,9 +993,9 @@ export const IposPage: React.FC = () => {
                     // If status is upcoming/open/closed: show Allotment Date
                     // If status is allotted/listed: show List Date
                     const isUpcomingOpenClosed =
-                      statusFilter === 'UPCOMING' ||
-                      statusFilter === 'OPEN' ||
-                      statusFilter === 'CLOSED';
+                      tabStatus === 'UPCOMING' ||
+                      tabStatus === 'OPEN' ||
+                      tabStatus === 'CLOSED';
 
                     const isMenuOpen = activeMenuId === ipo.id;
 
@@ -975,7 +1060,7 @@ export const IposPage: React.FC = () => {
                         {/* 6. Contextual Column: Listing Price & % for LISTED; GMP for other tabs */}
                         {ENABLE_IPO_PREMIUM_DATA && (
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          {statusFilter === 'LISTED' ? (
+                          {tabStatus === 'LISTED' ? (
                             ipo.listingPrice !== null && ipo.listingPrice !== undefined ? (
                               (() => {
                                 const listPrice = Number(ipo.listingPrice);
@@ -1032,7 +1117,7 @@ export const IposPage: React.FC = () => {
                         )}
 
                         {/* Contextual Current Price Column (LISTED tab; updated via batch API) */}
-                        {ENABLE_IPO_PREMIUM_DATA && statusFilter === 'LISTED' && (
+                        {ENABLE_IPO_PREMIUM_DATA && tabStatus === 'LISTED' && (
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             {cmpLoadingIds[ipo.id] ? (
                               <span className="inline-flex items-center gap-1.5 text-slate-400 text-[11px]">
@@ -1102,7 +1187,7 @@ export const IposPage: React.FC = () => {
                               </div>
 
                               {/* 2. Apply (OPEN only; Apply & Bulk Apply removed from CLOSED/UPCOMING) */}
-                              {(ipo.status?.code === 'OPEN' || statusFilter === 'OPEN') && (
+                              {(ipo.status?.code === 'OPEN' || tabStatus === 'OPEN') && (
                                 <div className="py-0.5">
                                   <Link
                                     to={`/applications/new?ipo=${ipo.id}`}
@@ -1118,8 +1203,8 @@ export const IposPage: React.FC = () => {
                               {/* 3. Check Allotment Modal & Registrar URL (Allotted and Listed statuses only) */}
                               {(ipo.status?.code === 'ALLOTTED' ||
                                 ipo.status?.code === 'LISTED' ||
-                                statusFilter === 'ALLOTTED' ||
-                                statusFilter === 'LISTED') && (
+                                tabStatus === 'ALLOTTED' ||
+                                tabStatus === 'LISTED') && (
                                 <div className="py-0.5">
                                   <button
                                     type="button"
@@ -1177,14 +1262,14 @@ export const IposPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1 || loading}
+                disabled={activePage <= 1 || loading}
                 className="px-3 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed transition-colors"
               >
                 Previous
               </button>
 
               {Array.from({ length: totalPages }, (_, i) => i + 1)
-                .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - activePage) <= 1)
                 .map((p, idx, arr) => {
                   const prev = arr[idx - 1];
                   const showEllipsis = prev && p - prev > 1;
@@ -1196,7 +1281,7 @@ export const IposPage: React.FC = () => {
                         type="button"
                         onClick={() => setPage(p)}
                         className={`px-2.5 py-1 text-xs font-semibold rounded border transition-colors ${
-                          page === p
+                          activePage === p
                             ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 font-bold'
                             : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                         }`}
@@ -1210,14 +1295,17 @@ export const IposPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages || loading}
+                disabled={activePage >= totalPages || loading}
                 className="px-3 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed transition-colors"
               >
                 Next
               </button>
             </div>
           </div>
-          </div>
+                </div>
+              );
+            }}
+          />
         </CardContent>
       </Card>
 
