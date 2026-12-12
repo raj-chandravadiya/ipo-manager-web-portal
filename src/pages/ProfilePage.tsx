@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, KeyRound, ShieldCheck, Lock, ChevronRight, X } from 'lucide-react';
+import { LogOut, KeyRound, ShieldCheck, Lock, ChevronRight, X, Sun, Moon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardHeader, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +25,7 @@ interface ToastState {
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const { user, logout, changePassword } = useAuth();
+  const { theme, isDark, setTheme } = useTheme();
 
   // Change Password State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -233,6 +235,47 @@ export const ProfilePage: React.FC = () => {
     </form>
   );
 
+  const renderThemeToggle = (compact = false) => (
+    <div
+      className={`inline-flex items-center p-1 bg-slate-100 border border-slate-200/80 shrink-0 ${
+        compact ? 'rounded-lg' : 'rounded-xl'
+      }`}
+      role="group"
+      aria-label="Theme mode"
+    >
+      <button
+        type="button"
+        aria-pressed={theme === 'light'}
+        onClick={() => setTheme('light')}
+        className={`inline-flex items-center ${
+          compact ? 'gap-1 px-2.5 py-1 rounded-md text-[11px]' : 'gap-1.5 px-3.5 py-1.5 rounded-lg text-xs border border-transparent'
+        } font-semibold transition-all ${
+          theme === 'light'
+            ? 'bg-white text-[#0e4b3e] shadow-xs border-emerald-100'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <Sun className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+        <span>Light</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={theme === 'dark'}
+        onClick={() => setTheme('dark')}
+        className={`inline-flex items-center ${
+          compact ? 'gap-1 px-2.5 py-1 rounded-md text-[11px]' : 'gap-1.5 px-3.5 py-1.5 rounded-lg text-xs border border-transparent'
+        } font-semibold transition-all ${
+          theme === 'dark'
+            ? 'bg-[#0e4b3e] text-white shadow-xs border-emerald-700'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <Moon className={compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+        <span>Dark</span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="space-y-4 sm:space-y-6 pb-8">
       {/* Upper-right Pop-up Toast for all Backend Errors & Success */}
@@ -307,6 +350,23 @@ export const ProfilePage: React.FC = () => {
             </div>
             <div className="text-[11px] text-slate-500">Registered contact</div>
           </div>
+        </div>
+
+        {/* Appearance Switcher Row (Frontend localStorage only) */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#e8f5ee] text-[#0e4b3e] flex items-center justify-center shrink-0">
+              {isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900">Appearance</div>
+              <div className="text-[11px] text-slate-500 truncate">
+                {isDark ? 'Dark mode' : 'Light mode'} · Saved on device
+              </div>
+            </div>
+          </div>
+
+          {renderThemeToggle(true)}
         </div>
 
         {/* Tappable Security Action Row -> Opens Bottom-Sheet Change Password Modal */}
@@ -436,8 +496,39 @@ export const ProfilePage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Card 2: Change Password */}
-        <Card className="h-full">
+        {/* Right Column: Appearance & Change Password */}
+        <div className="space-y-6">
+          {/* Card 2A: Appearance Preference (Frontend Only) */}
+          <Card>
+            <CardHeader
+              title="Appearance"
+              action={
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+                  {isDark ? (
+                    <Moon className="w-4 h-4 text-[#0e4b3e]" />
+                  ) : (
+                    <Sun className="w-4 h-4 text-[#0e4b3e]" />
+                  )}
+                  <span>{isDark ? 'Dark mode' : 'Light mode'}</span>
+                </div>
+              }
+            />
+            <CardContent className="space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-semibold text-slate-900">Interface theme</div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Choose between light and dark mode. Stored locally in your browser.
+                  </p>
+                </div>
+
+                {renderThemeToggle()}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Card 2B: Change Password */}
+          <Card>
           <CardHeader
             title="Change password"
             action={
@@ -456,6 +547,7 @@ export const ProfilePage: React.FC = () => {
             {renderPasswordForm()}
           </CardContent>
         </Card>
+        </div>
       </div>
 
       {/* Mobile Change Password Bottom-Sheet Modal */}

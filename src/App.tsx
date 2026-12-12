@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/context/AuthContext';
 import { DataProvider } from '@/context/DataContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { DematAccountsPage } from '@/pages/DematAccountsPage';
@@ -25,8 +26,9 @@ import { ProfilePage } from '@/pages/ProfilePage';
 
 export const App: React.FC = () => {
   return (
-    <BrowserRouter>
-      <AuthProvider>
+    <ThemeProvider>
+      <BrowserRouter>
+        <AuthProvider>
         <DataProvider>
           <Routes>
             {/* Standalone Auth Routes */}
@@ -72,6 +74,7 @@ export const App: React.FC = () => {
         </DataProvider>
       </AuthProvider>
     </BrowserRouter>
+    </ThemeProvider>
   );
 };
 

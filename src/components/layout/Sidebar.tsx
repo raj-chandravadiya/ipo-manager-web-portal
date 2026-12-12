@@ -75,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile }) => {
               {({ isActive }) => (
                 <>
                   {isActive && (
-                    <div className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-forest-800 rounded-r-full" />
+                    <div className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-forest-800 dark:bg-emerald-400 rounded-r-full" />
                   )}
                   <Icon
                     className={cn(
