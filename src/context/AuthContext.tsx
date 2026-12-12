@@ -150,13 +150,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Validate stored token on initial mount so expired/revoked tokens are cleared cleanly
+  // Validate stored token on initial mount & schedule proactive auto-logout when JWT expires
   useEffect(() => {
     if (!token) return;
+
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    try {
+      const payloadSegment = token.split('.')[1];
+      if (payloadSegment) {
+        const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
+        const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+        const decoded = JSON.parse(atob(padded)) as { exp?: number };
+        if (typeof decoded?.exp === 'number') {
+          const remainingMs = decoded.exp * 1000 - Date.now();
+          if (remainingMs <= 0) {
+            logout(true);
+            return;
+          }
+          // Cap timeout to 32-bit signed max (~24.8 days) to prevent immediate firing on very long tokens
+          const safeDelay = Math.min(remainingMs, 2_147_483_647);
+          timeoutId = setTimeout(() => {
+            logout(true);
+          }, safeDelay);
+        }
+      }
+    } catch {
+      // Ignore client-side decode failure; backend verification remains authoritative
+    }
+
     void refreshProfile().catch(() => {
       // 401 is handled by registerUnauthorizedHandler; ignore transient network errors
     });
-  }, [token, refreshProfile]);
+
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, [token, refreshProfile, logout]);
 
   /**
    * Authenticate existing user via backend /api/v1/auth/login

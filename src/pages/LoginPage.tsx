@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { Lock, ArrowRight, ShieldCheck, TrendingUp, Eye, EyeOff } from 'lucide-react';
+import { Lock, ArrowRight, ShieldCheck, TrendingUp, Eye, EyeOff, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -14,7 +14,7 @@ interface FormFieldErrors {
 
 interface ToastState {
   isOpen: boolean;
-  variant: 'error' | 'success' | 'info';
+  variant: 'error' | 'success' | 'info' | 'warning';
   title: string;
   message: string;
 }
@@ -39,6 +39,7 @@ export const LoginPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showSessionExpiredAlert, setShowSessionExpiredAlert] = useState(false);
 
   // Guard so registration redirect message only fires once
   const hasHandledRedirectMessage = useRef(false);
@@ -58,14 +59,15 @@ export const LoginPage: React.FC = () => {
     setToast((prev) => ({ ...prev, isOpen: false }));
   };
 
-  // If redirected due to 1-hour session expiration or registration, display informative toast
+  // If redirected due to session expiration or registration, display informative toast & alert
   useEffect(() => {
     if (sessionExpired) {
+      setShowSessionExpiredAlert(true);
       setToast({
         isOpen: true,
-        variant: 'info',
+        variant: 'warning',
         title: 'Session Expired',
-        message: 'Your session has expired after 1 hour of activity. Please sign in again.',
+        message: 'Session expired. Please login again.',
       });
       resetSessionExpired();
       return;
@@ -233,6 +235,15 @@ export const LoginPage: React.FC = () => {
               Sign in to keep your investment records in perspective.
             </p>
           </div>
+
+          {showSessionExpiredAlert && (
+            <div className="p-3 sm:p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
+              <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <span className="font-semibold block">Session expired. Please login again.</span>
+              </div>
+            </div>
+          )}
 
           {/* Sign In Form - frontend errors strictly below input fields */}
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>

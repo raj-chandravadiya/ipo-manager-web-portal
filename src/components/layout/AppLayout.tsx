@@ -10,7 +10,7 @@ export const AppLayout: React.FC = () => {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // If unauthenticated (no memory session or 1-hour expiry reached), route to login
+  // If unauthenticated (no stored session or 24-hour expiry reached), route to login
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
