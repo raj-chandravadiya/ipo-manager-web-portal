@@ -15,10 +15,18 @@ import type { IPO } from '@/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { StatusTabBar, useHorizontalSwipe, type StatusTabOption } from '@/components/ui/StatusTabBar';
 import { Toast } from '@/components/ui/Toast';
 import { CheckAllotmentModal } from '@/components/ipos/CheckAllotmentModal';
 import { formatCurrency } from '@/utils/formatters';
+
+const IPO_STATUS_TABS: StatusTabOption[] = [
+  { value: 'OPEN', label: 'Open' },
+  { value: 'UPCOMING', label: 'Upcoming' },
+  { value: 'CLOSED', label: 'Closed' },
+  { value: 'ALLOTTED', label: 'Allotted' },
+  { value: 'LISTED', label: 'Listed' },
+];
 
 // In-memory filter state preservation across component unmounts (zero browser persistent storage)
 export interface IpoFilterState {
@@ -318,22 +326,33 @@ export const IposPage: React.FC = () => {
 
   const [showMobileSearch, setShowMobileSearch] = useState(false);
 
+  const handleStatusChange = (nextStatus: string) => {
+    if (nextStatus === statusFilter) return;
+    setStatusFilter(nextStatus);
+    setPage(1);
+    setActiveMenuId(null);
+  };
+
+  const swipeHandlers = useHorizontalSwipe({
+    options: IPO_STATUS_TABS,
+    value: statusFilter,
+    onChange: handleStatusChange,
+  });
+
   const handleResetFilters = () => {
     setSearchQuery('');
     setDebouncedSearch('');
     setSegmentFilter('ALL');
-    setStatusFilter('OPEN');
     setPage(1);
     setLimit(20);
     setShowMobileSearch(false);
     preservedIpoFilters = {
-      status: 'OPEN',
+      status: statusFilter,
       segment: 'ALL',
       search: '',
       page: 1,
       limit: 20,
     };
-    setSearchParams(new URLSearchParams({ status: 'OPEN' }), { replace: true });
   };
 
   const formatShortDate = (dateStr?: string | null) => {
@@ -370,10 +389,21 @@ export const IposPage: React.FC = () => {
       {/* Main Table Card - Outer box removed on mobile so cards span full width */}
       <Card className="bg-transparent border-0 shadow-none md:bg-white md:border md:border-surface-border md:shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
         <CardContent className="p-0 md:p-6 space-y-4 md:space-y-5">
-          <div ref={menuContainerRef} className="space-y-4 md:space-y-5">
+          {/* Topbar Status Section Switcher */}
+          <StatusTabBar
+            options={IPO_STATUS_TABS}
+            value={statusFilter}
+            onChange={handleStatusChange}
+          />
+
+          <div
+            ref={menuContainerRef}
+            {...swipeHandlers}
+            className="space-y-4 md:space-y-5 min-h-[calc(100dvh-13rem)] md:min-h-0 touch-pan-y overscroll-x-contain"
+          >
           {/* Mobile Compact Toolbar */}
           <div className="md:hidden space-y-3">
-            {/* Row 1: Segment Switcher + Search Icon Button */}
+            {/* Segment Switcher + Search Icon Button */}
             <div className="flex items-center justify-between gap-2">
               <div className="inline-flex items-center p-0.5 bg-slate-100/90 rounded-lg border border-slate-200/80 shadow-xs overflow-x-auto no-scrollbar">
                 {[
@@ -437,36 +467,6 @@ export const IposPage: React.FC = () => {
                 </button>
               </div>
             )}
-
-            {/* Row 2: All Statuses in a Single Compact Horizontal Row */}
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {[
-                { value: 'OPEN', label: 'Open' },
-                { value: 'UPCOMING', label: 'Upcoming' },
-                { value: 'CLOSED', label: 'Closed' },
-                { value: 'ALLOTTED', label: 'Allotted' },
-                { value: 'LISTED', label: 'Listed' },
-              ].map((opt) => {
-                const isSelected = statusFilter === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(opt.value);
-                      setPage(1);
-                    }}
-                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border whitespace-nowrap shrink-0 transition-colors ${
-                      isSelected
-                        ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 shadow-xs'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {/* Controls Row: Search + Modern Segment Selector (Desktop) */}
@@ -482,65 +482,49 @@ export const IposPage: React.FC = () => {
               />
             </div>
 
-            {/* Modern Segment Selector: All / Mainboard / SME (No dropdown) */}
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-slate-700">Exchange segment</span>
-              <div className="inline-flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/80 shadow-xs">
-                {[
-                  { value: 'ALL', label: 'All' },
-                  { value: 'MAIN_BOARD', label: 'Mainboard' },
-                  { value: 'SME', label: 'SME' },
-                ].map((seg) => {
-                  const isSelected = segmentFilter === seg.value;
-                  return (
-                    <button
-                      key={seg.value}
-                      type="button"
-                      onClick={() => {
-                        setSegmentFilter(seg.value as any);
-                        setPage(1);
-                      }}
-                      className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 ${
-                        isSelected
-                          ? 'bg-white text-[#0e4b3e] shadow-xs border border-emerald-100 font-bold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
-                      }`}
-                    >
-                      {seg.label}
-                    </button>
-                  );
-                })}
+            {/* Modern Segment Selector & Optional Reset */}
+            <div className="flex items-end gap-4">
+              {(searchQuery || segmentFilter !== 'ALL' || page > 1 || limit !== 20) && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 font-medium transition-colors pb-2.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold text-slate-700">Exchange segment</span>
+                <div className="inline-flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/80 shadow-xs">
+                  {[
+                    { value: 'ALL', label: 'All' },
+                    { value: 'MAIN_BOARD', label: 'Mainboard' },
+                    { value: 'SME', label: 'SME' },
+                  ].map((seg) => {
+                    const isSelected = segmentFilter === seg.value;
+                    return (
+                      <button
+                        key={seg.value}
+                        type="button"
+                        onClick={() => {
+                          setSegmentFilter(seg.value as any);
+                          setPage(1);
+                        }}
+                        className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 ${
+                          isSelected
+                            ? 'bg-white text-[#0e4b3e] shadow-xs border border-emerald-100 font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
+                        }`}
+                      >
+                        {seg.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
-
-          {/* Status Filter Tabs (Desktop) */}
-          <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
-            <SegmentedControl
-              value={statusFilter}
-              onChange={(v) => {
-                setStatusFilter(v);
-                setPage(1);
-              }}
-              options={[
-                { value: 'OPEN', label: 'Open' },
-                { value: 'UPCOMING', label: 'Upcoming' },
-                { value: 'CLOSED', label: 'Closed' },
-                { value: 'ALLOTTED', label: 'Allotted' },
-                { value: 'LISTED', label: 'Listed' },
-              ]}
-            />
-
-            {(searchQuery || segmentFilter !== 'ALL' || statusFilter !== 'OPEN' || page > 1 || limit !== 20) && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 font-medium transition-colors"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>Reset filters</span>
-              </button>
-            )}
           </div>
 
           {/* Mobile Card List (Single-Column Full Width) */}
@@ -562,7 +546,7 @@ export const IposPage: React.FC = () => {
                       ? 'Try adjusting your search or filter criteria.'
                       : 'No issues currently available under this status.'}
                   </p>
-                  {(searchQuery || segmentFilter !== 'ALL' || statusFilter !== 'OPEN') && (
+                  {(searchQuery || segmentFilter !== 'ALL') && (
                     <button
                       type="button"
                       onClick={handleResetFilters}

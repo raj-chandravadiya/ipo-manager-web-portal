@@ -29,13 +29,21 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { StatusTabBar, useHorizontalSwipe, type StatusTabOption } from '@/components/ui/StatusTabBar';
 import { Toast } from '@/components/ui/Toast';
 import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
 import { SettleApplicationModal } from '@/components/applications/SettleApplicationModal';
 import { CloseApplicationModal } from '@/components/applications/CloseApplicationModal';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 import { formatINR, formatDate } from '@/utils/formatters';
+
+const APPLICATION_STATUS_TABS: StatusTabOption[] = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'ALLOTMENT', label: 'Alloted / Not Alloted', mobileFlexClass: 'flex-[1.55]' },
+  { value: 'LISTED', label: 'Listed' },
+  { value: 'SETTLED', label: 'Settled' },
+  { value: 'CLOSED', label: 'Closed' },
+];
 
 const VALID_APPLICATION_STATUS_TABS = new Set([
   'PENDING',
@@ -297,12 +305,24 @@ export const ApplicationsPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Reset all filters back to default (PENDING status)
+  const handleStatusChange = (nextStatus: string) => {
+    if (nextStatus === statusFilter) return;
+    setStatusFilter(nextStatus);
+    setSearchParams(nextStatus === 'PENDING' ? {} : { status: nextStatus }, { replace: true });
+    setActiveMenuId(null);
+  };
+
+  const swipeHandlers = useHorizontalSwipe({
+    options: APPLICATION_STATUS_TABS,
+    value: statusFilter,
+    onChange: handleStatusChange,
+  });
+
+  // Reset search & IPO filter while staying in the current status section
   const handleResetFilters = () => {
     setSearchQuery('');
     setIpoFilter('ALL');
-    setStatusFilter('PENDING');
-    setSearchParams({}, { replace: true });
+    setShowMobileSearch(false);
     setActiveMenuId(null);
   };
 
@@ -392,8 +412,7 @@ export const ApplicationsPage: React.FC = () => {
     (showStatus ? 1 : 0) +
     1;
 
-  const isFiltersActive =
-    searchQuery.trim() !== '' || ipoFilter !== 'ALL' || statusFilter !== 'PENDING';
+  const isFiltersActive = searchQuery.trim() !== '' || ipoFilter !== 'ALL';
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -421,7 +440,7 @@ export const ApplicationsPage: React.FC = () => {
         <CardContent className="p-0 md:p-6 space-y-4">
           {/* Mobile Compact Toolbar */}
           <div className="md:hidden space-y-3">
-            {/* Row 1: IPO Selector + Recheck All (when available) + Search Button */}
+            {/* IPO Selector + Recheck All (when available) + Search Button */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex-1 min-w-0">
                 <Select
@@ -491,47 +510,11 @@ export const ApplicationsPage: React.FC = () => {
                 </button>
               </div>
             )}
-
-            {/* Row 2: All Statuses Fitted on One Row Without Scroll (text wraps if needed) */}
-            <div className="flex items-stretch gap-1">
-              {[
-                { value: 'PENDING', label: 'Pending' },
-                { value: 'ALLOTMENT', label: 'Alloted / Not Alloted' },
-                { value: 'LISTED', label: 'Listed' },
-                { value: 'SETTLED', label: 'Settled' },
-                { value: 'CLOSED', label: 'Closed' },
-              ].map((opt) => {
-                const isSelected = statusFilter === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(opt.value);
-                      setSearchParams(
-                        opt.value === 'PENDING' ? {} : { status: opt.value },
-                        { replace: true },
-                      );
-                      setActiveMenuId(null);
-                    }}
-                    className={`${
-                      opt.value === 'ALLOTMENT' ? 'flex-[1.5]' : 'flex-1'
-                    } min-w-0 px-1 py-1.5 text-[10.5px] leading-tight font-semibold rounded-md border text-center flex items-center justify-center transition-colors ${
-                      isSelected
-                        ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 shadow-xs'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {/* Controls Row: Search + IPO selector (Desktop) */}
-          <div className="hidden md:grid md:grid-cols-2 gap-4">
-            <div>
+          <div className="hidden md:flex md:items-end gap-4">
+            <div className="flex-1">
               <Input
                 label="Search issues"
                 placeholder="Search by IPO, holder or reference"
@@ -540,7 +523,7 @@ export const ApplicationsPage: React.FC = () => {
                 prefixIcon={<Search className="w-4 h-4 text-slate-400" />}
               />
             </div>
-            <div>
+            <div className="flex-1">
               <Select
                 label="IPO"
                 value={ipoFilter}
@@ -551,40 +534,31 @@ export const ApplicationsPage: React.FC = () => {
                 ]}
               />
             </div>
-          </div>
-
-          {/* Status Filter Tabs (Desktop) */}
-          <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
-            <SegmentedControl
-              value={statusFilter}
-              onChange={(v) => {
-                setStatusFilter(v);
-                setSearchParams(v === 'PENDING' ? {} : { status: v }, { replace: true });
-                setActiveMenuId(null);
-              }}
-              options={[
-                { value: 'PENDING', label: 'Pending' },
-                { value: 'ALLOTMENT', label: 'Alloted / Not Alloted' },
-                { value: 'LISTED', label: 'Listed' },
-                { value: 'SETTLED', label: 'Settled' },
-                { value: 'CLOSED', label: 'Closed' },
-              ]}
-            />
-
             {isFiltersActive && (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 font-medium transition-colors"
+                className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 font-medium transition-colors pb-3 shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>Reset filters</span>
+                <span>Reset</span>
               </button>
             )}
           </div>
 
+          {/* Status Section Switcher (Below IPO & Search controls) */}
+          <StatusTabBar
+            options={APPLICATION_STATUS_TABS}
+            value={statusFilter}
+            onChange={handleStatusChange}
+          />
+
           {/* Directory Listing */}
-          <div ref={menuContainerRef} className="mt-2">
+          <div
+            ref={menuContainerRef}
+            {...swipeHandlers}
+            className="mt-2 min-h-[calc(100dvh-14rem)] md:min-h-0 touch-pan-y overscroll-x-contain"
+          >
             {/* Mobile Card List (Single-Column Full Width, Fixed Height) */}
             <div className="md:hidden space-y-3">
               {loading ? (

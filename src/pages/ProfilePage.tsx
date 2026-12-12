@@ -361,7 +361,7 @@ export const ProfilePage: React.FC = () => {
             <div className="min-w-0">
               <div className="text-xs font-bold text-slate-900">Appearance</div>
               <div className="text-[11px] text-slate-500 truncate">
-                {isDark ? 'Dark mode' : 'Light mode'} · Saved on device
+                {isDark ? 'Dark mode' : 'Light mode'}
               </div>
             </div>
           </div>
@@ -518,7 +518,7 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <div className="text-sm font-semibold text-slate-900">Interface theme</div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Choose between light and dark mode. Stored locally in your browser.
+                    Choose between light and dark mode.
                   </p>
                 </div>
 
