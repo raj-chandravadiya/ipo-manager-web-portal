@@ -53,6 +53,43 @@ export interface ChangePasswordPayload {
   newPassword: string;
 }
 
+export interface RegisterResponseData {
+  requiresVerification: boolean;
+  email: string;
+  expiresInMinutes: number;
+  user: User;
+  token?: string;
+}
+
+export interface VerifyEmailOtpPayload {
+  email: string;
+  otp: string;
+}
+
+export interface ResendEmailOtpPayload {
+  email: string;
+}
+
+export interface ResendOtpResponseData {
+  email: string;
+  expiresInMinutes: number;
+}
+
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export interface ResetPasswordPayload {
+  email: string;
+  otp: string;
+  newPassword: string;
+}
+
+export interface ResetPasswordResponseData {
+  email: string;
+  emailVerified: boolean;
+}
+
 export interface AuthResponseData {
   user: User;
   token: string;
@@ -137,7 +174,12 @@ api.interceptors.response.use(
     // NEVER trigger for public auth endpoints (e.g. /auth/login or /auth/register invalid credentials)
     const requestUrl = error.config?.url || '';
     const isPublicAuthRoute =
-      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/register') ||
+      requestUrl.includes('/auth/verify-email-otp') ||
+      requestUrl.includes('/auth/resend-email-otp') ||
+      requestUrl.includes('/auth/forgot-password') ||
+      requestUrl.includes('/auth/reset-password');
 
     if (statusCode === 401 && !isPublicAuthRoute && onUnauthorizedCallback) {
       onUnauthorizedCallback();
@@ -188,8 +230,40 @@ export const authApi = {
    * Register a new user account
    * POST /api/v1/auth/register
    */
-  register: (payload: RegisterPayload): Promise<ApiResponse<AuthResponseData>> => {
-    return api.post('/auth/register', payload) as unknown as Promise<ApiResponse<AuthResponseData>>;
+  register: (payload: RegisterPayload): Promise<ApiResponse<RegisterResponseData>> => {
+    return api.post('/auth/register', payload) as unknown as Promise<ApiResponse<RegisterResponseData>>;
+  },
+
+  /**
+   * Verify 6-digit registration OTP and activate account
+   * POST /api/v1/auth/verify-email-otp
+   */
+  verifyEmailOtp: (payload: VerifyEmailOtpPayload): Promise<ApiResponse<AuthResponseData>> => {
+    return api.post('/auth/verify-email-otp', payload) as unknown as Promise<ApiResponse<AuthResponseData>>;
+  },
+
+  /**
+   * Resend 6-digit email verification OTP
+   * POST /api/v1/auth/resend-email-otp
+   */
+  resendEmailOtp: (payload: ResendEmailOtpPayload): Promise<ApiResponse<ResendOtpResponseData>> => {
+    return api.post('/auth/resend-email-otp', payload) as unknown as Promise<ApiResponse<ResendOtpResponseData>>;
+  },
+
+  /**
+   * Request a 6-digit password reset OTP email
+   * POST /api/v1/auth/forgot-password
+   */
+  forgotPassword: (payload: ForgotPasswordPayload): Promise<ApiResponse<ResendOtpResponseData>> => {
+    return api.post('/auth/forgot-password', payload) as unknown as Promise<ApiResponse<ResendOtpResponseData>>;
+  },
+
+  /**
+   * Verify OTP and set a new account password
+   * POST /api/v1/auth/reset-password
+   */
+  resetPassword: (payload: ResetPasswordPayload): Promise<ApiResponse<ResetPasswordResponseData>> => {
+    return api.post('/auth/reset-password', payload) as unknown as Promise<ApiResponse<ResetPasswordResponseData>>;
   },
 
   /**

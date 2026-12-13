@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Toast } from '@/components/ui/Toast';
 import { AuthBrandingPanel } from '@/components/auth/AuthBrandingPanel';
+import { VerifyEmailOtpModal } from '@/components/auth/VerifyEmailOtpModal';
+import { ForgotPasswordModal } from '@/components/auth/ForgotPasswordModal';
 
 interface FormFieldErrors {
   email?: string;
@@ -22,7 +24,16 @@ interface ToastState {
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, isAuthenticated, sessionExpired, resetSessionExpired } = useAuth();
+  const {
+    login,
+    verifyEmailOtp,
+    resendEmailOtp,
+    forgotPassword,
+    resetPassword,
+    isAuthenticated,
+    sessionExpired,
+    resetSessionExpired,
+  } = useAuth();
 
   // If already authenticated, redirect to dashboard
   useEffect(() => {
@@ -40,6 +51,9 @@ export const LoginPage: React.FC = () => {
   const [isSuccess, setIsSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showSessionExpiredAlert, setShowSessionExpiredAlert] = useState(false);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [isOtpModalOpen, setIsOtpModalOpen] = useState(false);
+  const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
 
   // Guard so registration redirect message only fires once
   const hasHandledRedirectMessage = useRef(false);
@@ -153,12 +167,25 @@ export const LoginPage: React.FC = () => {
           navigate('/dashboard');
         }, 1200);
       } else {
+        if (res.code === 'EMAIL_NOT_VERIFIED') {
+          const targetEmail = email.trim().toLowerCase();
+          setPendingVerificationEmail(targetEmail);
+          setIsOtpModalOpen(true);
+          setToast({
+            isOpen: true,
+            variant: 'warning',
+            title: 'Email Verification Required',
+            message: 'Please enter the 6-digit OTP sent to your email or resend a new code.',
+          });
+          return;
+        }
+
         // Display backend error strictly on pop-up right upper side
         let title = 'Sign In Failed';
         if (res.code === 'INVALID_CREDENTIALS') {
           title = 'Invalid Credentials';
-        } else if (res.code === 'ACCOUNT_DEACTIVATED') {
-          title = 'Account Deactivated';
+        } else if (res.code === 'ACCOUNT_DEACTIVATED' || res.code === 'ACCOUNT_INACTIVE') {
+          title = 'Account Inactive';
         } else if (res.code === 'VALIDATION_ERROR') {
           title = 'Validation Error (Server)';
         } else if (res.code === 'NETWORK_ERROR') {
@@ -262,27 +289,39 @@ export const LoginPage: React.FC = () => {
               placeholder="name@example.com"
             />
 
-            <Input
-              label="Password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              required
-              disabled={isLoading || isSuccess}
-              value={password}
-              onChange={(e) => handleFieldChange('password', e.target.value, setPassword)}
-              error={fieldErrors.password}
-              placeholder="Enter your password"
-              suffixIcon={
+            <div className="space-y-1.5">
+              <Input
+                label="Password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                required
+                disabled={isLoading || isSuccess}
+                value={password}
+                onChange={(e) => handleFieldChange('password', e.target.value, setPassword)}
+                error={fieldErrors.password}
+                placeholder="Enter your password"
+                suffixIcon={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="text-slate-400 hover:text-slate-600 focus:outline-none p-0.5"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                }
+              />
+              <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="text-slate-400 hover:text-slate-600 focus:outline-none p-0.5"
+                  onClick={() => setIsForgotModalOpen(true)}
+                  disabled={isLoading || isSuccess}
+                  className="text-xs font-semibold text-forest-800 hover:text-forest-900 hover:underline cursor-pointer disabled:opacity-50"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  Forgot password?
                 </button>
-              }
-            />
+              </div>
+            </div>
 
             <div className="pt-1 sm:pt-2">
               <Button
@@ -327,6 +366,51 @@ export const LoginPage: React.FC = () => {
           <div>Your details are used only to manage this workspace.</div>
         </div>
       </div>
+
+      {/* Email Verification OTP Modal if unverified user attempts login */}
+      <VerifyEmailOtpModal
+        isOpen={isOtpModalOpen}
+        email={pendingVerificationEmail || ''}
+        onClose={() => setIsOtpModalOpen(false)}
+        onVerify={async (otp) => {
+          const targetEmail = pendingVerificationEmail || email.trim().toLowerCase();
+          return verifyEmailOtp(targetEmail, otp);
+        }}
+        onResend={async () => {
+          const targetEmail = pendingVerificationEmail || email.trim().toLowerCase();
+          return resendEmailOtp(targetEmail);
+        }}
+        onVerifiedSuccess={() => {
+          setIsOtpModalOpen(false);
+          setIsSuccess(true);
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Email Verified!',
+            message: 'Your account is now active. Redirecting to your workspace...',
+          });
+        }}
+      />
+
+      {/* Forgot / Reset Password Modal (Verifies Email via 6-digit OTP) */}
+      <ForgotPasswordModal
+        isOpen={isForgotModalOpen}
+        initialEmail={email.trim().toLowerCase()}
+        onClose={() => setIsForgotModalOpen(false)}
+        onRequestOtp={forgotPassword}
+        onResetPassword={resetPassword}
+        onResetSuccess={(verifiedEmail) => {
+          setIsForgotModalOpen(false);
+          setEmail(verifiedEmail);
+          setPassword('');
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Password Reset Successfully',
+            message: 'Your email is verified and password updated. Please sign in.',
+          });
+        }}
+      />
     </div>
   );
 };

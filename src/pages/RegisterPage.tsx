@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Toast } from '@/components/ui/Toast';
 import { AuthBrandingPanel } from '@/components/auth/AuthBrandingPanel';
+import { VerifyEmailOtpModal } from '@/components/auth/VerifyEmailOtpModal';
 
 interface FormFieldErrors {
   name?: string;
@@ -18,14 +19,14 @@ interface FormFieldErrors {
 
 interface ToastState {
   isOpen: boolean;
-  variant: 'error' | 'success';
+  variant: 'error' | 'success' | 'info' | 'warning';
   title: string;
   message: string;
 }
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
-  const { register, isAuthenticated } = useAuth();
+  const { register, verifyEmailOtp, resendEmailOtp, isAuthenticated } = useAuth();
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -46,6 +47,9 @@ export const RegisterPage: React.FC = () => {
   const [isSuccess, setIsSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [otpExpiryMinutes, setOtpExpiryMinutes] = useState(10);
+  const [isOtpModalOpen, setIsOtpModalOpen] = useState(false);
 
   // Frontend validation errors: visible strictly below respective input fields
   const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({});
@@ -164,25 +168,31 @@ export const RegisterPage: React.FC = () => {
       });
 
       if (res.success) {
-        setIsSuccess(true);
+        if (res.requiresVerification) {
+          const targetEmail = res.email || email.trim().toLowerCase();
+          setPendingVerificationEmail(targetEmail);
+          setOtpExpiryMinutes(res.expiresInMinutes ?? 10);
+          setIsOtpModalOpen(true);
 
-        // Display success pop-up on right upper side
-        setToast({
-          isOpen: true,
-          variant: 'success',
-          title: 'Registration Successful!',
-          message: 'Your account has been created successfully. Redirecting to the login page...',
-        });
-
-        // After success redirect to login page
-        setTimeout(() => {
-          navigate('/login', {
-            state: {
-              email: email.trim().toLowerCase(),
-              registered: true,
-            },
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Verification Code Sent',
+            message: `We sent a 6-digit OTP to ${targetEmail}. Verify it to activate your account.`,
           });
-        }, 1500);
+        } else {
+          setIsSuccess(true);
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Registration Successful!',
+            message: 'Your account has been created successfully. Redirecting...',
+          });
+
+          setTimeout(() => {
+            navigate('/dashboard', { replace: true });
+          }, 1200);
+        }
       } else {
         // Display backend error strictly on pop-up right upper side
         let title = 'Registration Error';
@@ -409,6 +419,22 @@ export const RegisterPage: React.FC = () => {
           </form>
 
           {/* Switch to login */}
+          {pendingVerificationEmail && !isSuccess && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 text-xs">
+              <div className="text-amber-900 min-w-0">
+                <span className="font-semibold block truncate">Verification pending</span>
+                <span className="text-amber-800 truncate block">{pendingVerificationEmail}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsOtpModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-[#0e4b3e] text-white font-semibold shrink-0 cursor-pointer hover:bg-[#0b382e]"
+              >
+                Enter OTP
+              </button>
+            </div>
+          )}
+
           <div className="text-xs sm:text-sm text-slate-600 flex items-center justify-center sm:justify-start gap-1.5">
             <span>Already registered?</span>
             <NavLink
@@ -426,6 +452,32 @@ export const RegisterPage: React.FC = () => {
           <div>Your details are used only to manage this workspace.</div>
         </div>
       </div>
+
+      {/* 6-digit Email Verification OTP Modal */}
+      <VerifyEmailOtpModal
+        isOpen={isOtpModalOpen}
+        email={pendingVerificationEmail || ''}
+        expiresInMinutes={otpExpiryMinutes}
+        onClose={() => setIsOtpModalOpen(false)}
+        onVerify={async (otp) => {
+          const targetEmail = pendingVerificationEmail || email.trim().toLowerCase();
+          return verifyEmailOtp(targetEmail, otp);
+        }}
+        onResend={async () => {
+          const targetEmail = pendingVerificationEmail || email.trim().toLowerCase();
+          return resendEmailOtp(targetEmail);
+        }}
+        onVerifiedSuccess={() => {
+          setIsOtpModalOpen(false);
+          setIsSuccess(true);
+          setToast({
+            isOpen: true,
+            variant: 'success',
+            title: 'Email Verified!',
+            message: 'Your account is now active. Redirecting to your dashboard...',
+          });
+        }}
+      />
     </div>
   );
 };

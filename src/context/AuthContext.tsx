@@ -14,10 +14,20 @@ import {
 
 export interface RegisterResult {
   success: boolean;
+  requiresVerification?: boolean;
+  email?: string;
+  expiresInMinutes?: number;
   error?: string;
   code?: string;
   fieldErrors?: Record<string, string>;
   user?: User;
+}
+
+export interface ResendOtpResult {
+  success: boolean;
+  expiresInMinutes?: number;
+  error?: string;
+  code?: string;
 }
 
 export interface LoginResult {
@@ -51,6 +61,10 @@ interface AuthContextType {
   resetSessionExpired: () => void;
   login: (email: string, password: string) => Promise<LoginResult>;
   register: (data: RegisterPayload) => Promise<RegisterResult>;
+  verifyEmailOtp: (email: string, otp: string) => Promise<LoginResult>;
+  resendEmailOtp: (email: string) => Promise<ResendOtpResult>;
+  forgotPassword: (email: string) => Promise<ResendOtpResult>;
+  resetPassword: (email: string, otp: string, newPassword: string) => Promise<ChangePasswordResult>;
   updateProfile: (data: UpdateProfilePayload) => Promise<UpdateProfileResult>;
   changePassword: (data: ChangePasswordPayload) => Promise<ChangePasswordResult>;
   refreshProfile: () => Promise<User | null>;
@@ -279,12 +293,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             response.data.user.maskedPan ||
             `${data.panNumber.substring(0, 5)}****${data.panNumber.substring(9)}`,
           panNumber: data.panNumber.trim().toUpperCase(),
-          isActive: response.data.user.isActive ?? true,
+          isActive: response.data.user.isActive ?? false,
           createdAt:
             typeof response.data.user.createdAt === 'string'
               ? response.data.user.createdAt
               : new Date().toISOString(),
         };
+
+        if (response.data.requiresVerification || !response.data.token) {
+          return {
+            success: true,
+            requiresVerification: true,
+            email: response.data.email || registeredUser.email,
+            expiresInMinutes: response.data.expiresInMinutes ?? 10,
+            user: registeredUser,
+          };
+        }
 
         const authToken = response.data.token;
 
@@ -330,6 +354,162 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         success: false,
         error: apiError.message || 'Registration failed. Please check your details and try again.',
+        code: apiError.code,
+        fieldErrors,
+      };
+    }
+  };
+
+  /**
+   * Verify 6-digit email OTP, activate user, and authenticate session
+   */
+  const verifyEmailOtp = async (email: string, otp: string): Promise<LoginResult> => {
+    try {
+      const response = await authApi.verifyEmailOtp({
+        email: email.trim().toLowerCase(),
+        otp: otp.trim(),
+      });
+
+      if (response && response.success && response.data) {
+        const verifiedUser: User = {
+          id: response.data.user.id,
+          name: response.data.user.name,
+          email: response.data.user.email,
+          role: (response.data.user.role as Role) || 'USER',
+          mobileNumber: response.data.user.mobileNumber,
+          maskedPan: response.data.user.maskedPan,
+          panNumber: response.data.user.panNumber,
+          isActive: response.data.user.isActive ?? true,
+          createdAt:
+            typeof response.data.user.createdAt === 'string'
+              ? response.data.user.createdAt
+              : new Date().toISOString(),
+        };
+
+        const authToken = response.data.token;
+        setUser(verifiedUser);
+        writeStoredUser(verifiedUser);
+        setToken(authToken);
+        setAuthToken(authToken);
+        setSessionExpired(false);
+
+        return {
+          success: true,
+          user: verifiedUser,
+        };
+      }
+
+      return {
+        success: false,
+        error: response?.message || 'OTP verification failed.',
+      };
+    } catch (err: any) {
+      const apiError = err as ApiError;
+      return {
+        success: false,
+        error: apiError.message || 'Invalid verification code. Please try again.',
+        code: apiError.code,
+      };
+    }
+  };
+
+  /**
+   * Resend 6-digit verification OTP to user's email
+   */
+  const resendEmailOtp = async (email: string): Promise<ResendOtpResult> => {
+    try {
+      const response = await authApi.resendEmailOtp({
+        email: email.trim().toLowerCase(),
+      });
+
+      if (response && response.success) {
+        return {
+          success: true,
+          expiresInMinutes: response.data?.expiresInMinutes ?? 10,
+        };
+      }
+
+      return {
+        success: false,
+        error: response?.message || 'Failed to resend verification code.',
+      };
+    } catch (err: any) {
+      const apiError = err as ApiError;
+      return {
+        success: false,
+        error: apiError.message || 'Unable to resend verification code right now.',
+        code: apiError.code,
+      };
+    }
+  };
+
+  /**
+   * Send 6-digit forgot password OTP to user's email
+   */
+  const forgotPassword = async (email: string): Promise<ResendOtpResult> => {
+    try {
+      const response = await authApi.forgotPassword({
+        email: email.trim().toLowerCase(),
+      });
+
+      if (response && response.success) {
+        return {
+          success: true,
+          expiresInMinutes: response.data?.expiresInMinutes ?? 10,
+        };
+      }
+
+      return {
+        success: false,
+        error: response?.message || 'Unable to send password reset code.',
+      };
+    } catch (err: any) {
+      const apiError = err as ApiError;
+      return {
+        success: false,
+        error: apiError.message || 'Unable to send password reset code right now.',
+        code: apiError.code,
+      };
+    }
+  };
+
+  /**
+   * Verify forgot-password email OTP and set new password
+   */
+  const resetPassword = async (
+    email: string,
+    otp: string,
+    newPassword: string,
+  ): Promise<ChangePasswordResult> => {
+    try {
+      const response = await authApi.resetPassword({
+        email: email.trim().toLowerCase(),
+        otp: otp.trim(),
+        newPassword,
+      });
+
+      if (response && response.success) {
+        return { success: true };
+      }
+
+      return {
+        success: false,
+        error: response?.message || 'Failed to reset password.',
+      };
+    } catch (err: any) {
+      const apiError = err as ApiError;
+      const fieldErrors: Record<string, string> = {};
+      if (apiError.details && Array.isArray(apiError.details)) {
+        apiError.details.forEach((item) => {
+          if (item.field) {
+            fieldErrors[item.field] = item.message;
+          }
+        });
+      }
+
+      return {
+        success: false,
+        error: apiError.message || 'Unable to reset password right now.',
         code: apiError.code,
         fieldErrors,
       };
@@ -441,6 +621,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         resetSessionExpired,
         login,
         register,
+        verifyEmailOtp,
+        resendEmailOtp,
+        forgotPassword,
+        resetPassword,
         updateProfile,
         changePassword,
         refreshProfile,
