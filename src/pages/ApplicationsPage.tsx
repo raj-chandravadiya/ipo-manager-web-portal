@@ -1789,6 +1789,10 @@ export const ApplicationsPage: React.FC = () => {
           setSelectedApp(null);
           setDeletingApp(app);
         }}
+        onAllotmentUpdated={() => {
+          void refreshApplications();
+          void fetchApplicationsByStatus(statusFilter, ipoFilter);
+        }}
       />
 
       {/* Delete Application Confirmation Modal */}

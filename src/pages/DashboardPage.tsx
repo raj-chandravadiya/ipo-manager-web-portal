@@ -1006,6 +1006,9 @@ export const DashboardPage: React.FC = () => {
           setIsDetailModalOpen(false);
           setSelectedApp(null);
         }}
+        onAllotmentUpdated={() => {
+          loadDashboardBlocks();
+        }}
       />
     </div>
   );

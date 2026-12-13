@@ -118,7 +118,7 @@ export const RecordSalePage: React.FC = () => {
                 <div>
                   <div className="text-[11px] sm:text-xs text-slate-500 font-medium">Allotted</div>
                   <div className="text-base sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1">
-                    {allottedShares} sh
+                    {allottedShares} shares
                   </div>
                 </div>
                 <div>

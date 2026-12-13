@@ -875,6 +875,10 @@ export const FundingSourceDetailPage: React.FC = () => {
         application={selectedApp}
         isOpen={Boolean(selectedApp)}
         onClose={() => setSelectedApp(null)}
+        onAllotmentUpdated={() => {
+          void loadSource();
+          void refreshFundingSources();
+        }}
       />
     </div>
   );

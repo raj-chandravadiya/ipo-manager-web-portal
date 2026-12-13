@@ -1,27 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
-  Building2,
-  UserCheck,
+  Info,
+  User,
+  Landmark,
   TrendingUp,
-  Receipt,
   CheckCircle2,
-  Banknote,
   ShieldCheck,
+  Clock,
   Loader2,
   Trash2,
+  RefreshCw,
+  AlertCircle,
+  SearchCheck,
 } from 'lucide-react';
-import { ipoApi } from '@/services/api';
+import { allotmentApi, applicationApi, ipoApi, type AllotmentCheckResult, type ApiError } from '@/services/api';
 import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import type { Application } from '@/types';
 import { formatINR, formatDate } from '@/utils/formatters';
 import { usePrivacy } from '@/context/PrivacyContext';
+import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 
 interface ApplicationDetailModalProps {
   application: Application | null;
   isOpen: boolean;
   onClose: () => void;
   onDelete?: (application: Application) => void;
+  onAllotmentUpdated?: (updatedApp?: Application) => void;
 }
 
 export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
@@ -29,13 +34,50 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   isOpen,
   onClose,
   onDelete,
+  onAllotmentUpdated,
 }) => {
   const { formatPan } = usePrivacy();
+  const [showIpoInfo, setShowIpoInfo] = useState(false);
+  const infoPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const [localApp, setLocalApp] = useState<Application | null>(null);
+  const [localAllotmentResult, setLocalAllotmentResult] = useState<AllotmentCheckResult | null>(null);
+  const [checkingAllotment, setCheckingAllotment] = useState(false);
+  const [allotmentError, setAllotmentError] = useState<string | null>(null);
+  const [showManualModal, setShowManualModal] = useState(false);
+
   const [cmpLoading, setCmpLoading] = useState(false);
   const [liveCmp, setLiveCmp] = useState<{
     currentPrice: number | null;
     currentPercentage: number | null;
   } | null>(null);
+
+  useEffect(() => {
+    setShowIpoInfo(false);
+    setLocalApp(null);
+    setLocalAllotmentResult(null);
+    setCheckingAllotment(false);
+    setAllotmentError(null);
+    setShowManualModal(false);
+  }, [isOpen, application?.id]);
+
+  // Close IPO tooltip when clicking outside
+  useEffect(() => {
+    if (!showIpoInfo) return;
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      if (infoPopoverRef.current && !infoPopoverRef.current.contains(e.target as Node)) {
+        setShowIpoInfo(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [showIpoInfo]);
+
+  const activeApp = localApp ?? application;
 
   useEffect(() => {
     setLiveCmp(null);
@@ -44,8 +86,8 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     if (
       !ENABLE_IPO_PREMIUM_DATA ||
       !isOpen ||
-      !application?.ipo?.id ||
-      application.ipo.status?.code !== 'LISTED'
+      !activeApp?.ipo?.id ||
+      activeApp.ipo.status?.code !== 'LISTED'
     ) {
       return;
     }
@@ -53,7 +95,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     let isActive = true;
     setCmpLoading(true);
     ipoApi
-      .getIpoCurrentPrice(application.ipo.id)
+      .getIpoCurrentPrice(activeApp.ipo.id)
       .then((res) => {
         if (!isActive || !res?.success || !res.data) return;
         setLiveCmp({
@@ -73,18 +115,22 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     return () => {
       isActive = false;
     };
-  }, [isOpen, application?.ipo?.id, application?.ipo?.status?.code]);
+  }, [isOpen, activeApp?.ipo?.id, activeApp?.ipo?.status?.code]);
 
-  // Close on Escape key press
+  // Close on Escape key press (let nested ManualAllotmentModal handle Escape first)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
+      if (e.key === 'Escape' && isOpen && !showManualModal) {
+        if (showIpoInfo) {
+          setShowIpoInfo(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, showManualModal, showIpoInfo, onClose]);
 
   // Lock body scroll when modal is open
   useEffect(() => {
@@ -98,16 +144,16 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     };
   }, [isOpen]);
 
-  if (!isOpen || !application) return null;
+  if (!isOpen || !activeApp) return null;
 
-  const app = application;
+  const app = activeApp;
 
-  // --- Category 1: IPO Calculations ---
+  // --- IPO quick-info calculations (tooltip) ---
   const sharePrice =
     app.ipo?.maxPrice != null && app.ipo.maxPrice > 0
-      ? app.ipo.maxPrice
+      ? Number(app.ipo.maxPrice)
       : app.appliedAmount && app.sharesApplied
-      ? app.appliedAmount / app.sharesApplied
+      ? Number(app.appliedAmount) / app.sharesApplied
       : 0;
 
   const lotSize =
@@ -116,6 +162,14 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
 
   const minInvestment =
     app.ipo?.minInvestment ?? (lotSize > 0 && sharePrice > 0 ? lotSize * sharePrice : 0);
+
+  const gmpVal = app.ipo?.gmpPrice != null ? Number(app.ipo.gmpPrice) : null;
+  const gmpPct =
+    app.ipo?.gmpPercentage != null
+      ? Number(app.ipo.gmpPercentage)
+      : gmpVal != null && sharePrice > 0
+      ? (gmpVal / sharePrice) * 100
+      : null;
 
   const listingPrice = app.ipo?.listingPrice ?? null;
   const listingPercentage =
@@ -134,45 +188,94 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
       ? ((currentPrice - sharePrice) / sharePrice) * 100
       : null;
 
-  // --- Category 2: Application Values ---
-  const isAllotted =
-    app.status?.code === 'ALLOTTED' ||
-    (app.sharesAllotted != null && app.sharesAllotted > 0);
-  const isPartiallyAllotted = app.status?.code === 'PARTIALLY_ALLOTTED';
-  const isNotAllotted =
-    app.status?.code === 'NOT_ALLOTTED' ||
-    (app.status?.code === 'ALLOTMENT' && (app.sharesAllotted || 0) === 0);
+  // --- Allotment Check & Application Status Resolution ---
+  const savedCheck = app.allotmentCheck ?? null;
+  const effectiveCheckStatus = localAllotmentResult?.status ?? savedCheck?.status ?? null;
+  const hasAllotmentRecord = Boolean(localAllotmentResult || savedCheck);
+
+  const resolvedSharesAllotted =
+    effectiveCheckStatus === 'ALLOTTED'
+      ? (localAllotmentResult?.sharesAllotted ?? savedCheck?.sharesAllotted ?? app.sharesAllotted ?? 0)
+      : (app.sharesAllotted || 0);
+
+  const isSold = app.salePrice != null && app.salePrice > 0;
   const isClosed = app.status?.code === 'CLOSED';
   const isSettled =
     app.status?.code === 'SETTLED' || app.settlementStatus?.code === 'SETTLED';
+  const isAllotmentStage = app.status?.code === 'ALLOTMENT';
 
-  // --- Category 3: Financial Calculations (pre-calculated or derived directly) ---
-  const isSold = app.salePrice != null && app.salePrice > 0;
+  const isAllotted =
+    app.status?.code === 'ALLOTTED' ||
+    effectiveCheckStatus === 'ALLOTTED' ||
+    resolvedSharesAllotted > 0;
+
+  const isPartiallyAllotted = app.status?.code === 'PARTIALLY_ALLOTTED';
+
+  const isRegistrarMissing =
+    isAllotmentStage &&
+    resolvedSharesAllotted === 0 &&
+    (effectiveCheckStatus === 'NOT_AVAILABLE' ||
+      effectiveCheckStatus === 'NOT_FOUND' ||
+      (effectiveCheckStatus === 'NOT_DECLARED' &&
+        (app.ipo?.status?.code === 'ALLOTTED' || app.ipo?.status?.code === 'LISTED')));
+
+  const isNotAllotted =
+    app.status?.code === 'NOT_ALLOTTED' ||
+    (isAllotmentStage && effectiveCheckStatus === 'NOT_ALLOTTED' && resolvedSharesAllotted === 0);
+
+  const isAllotmentUnchecked =
+    isAllotmentStage &&
+    resolvedSharesAllotted === 0 &&
+    !isNotAllotted &&
+    !isRegistrarMissing &&
+    (!hasAllotmentRecord || effectiveCheckStatus === 'NOT_DECLARED');
+
+  const statusCode = (app.status?.code || '').toUpperCase();
+  const isPendingOrAllotmentTooltipStatus =
+    !isClosed &&
+    !isSettled &&
+    (statusCode === 'PENDING' ||
+      statusCode === 'ALLOTMENT' ||
+      statusCode === 'ALLOTTED' ||
+      statusCode === 'PARTIALLY_ALLOTTED' ||
+      statusCode === 'NOT_ALLOTTED');
+
+  const showListingFieldsInTooltip =
+    ENABLE_IPO_PREMIUM_DATA &&
+    !isPendingOrAllotmentTooltipStatus &&
+    (app.ipo?.status?.code === 'LISTED' ||
+      statusCode === 'LISTED' ||
+      isSettled ||
+      isClosed ||
+      listingPrice != null ||
+      currentPrice != null);
+
+  // --- Financial Calculations ---
   const sellPrice = app.salePrice ?? null;
   const sellGainPercent =
     sellPrice != null && sharePrice > 0
       ? ((sellPrice - sharePrice) / sharePrice) * 100
       : null;
 
-  const investedAmount = app.allottedAmount || 0;
+  const investedAmount =
+    resolvedSharesAllotted > 0 && (app.allottedAmount || 0) === 0 && sharePrice > 0
+      ? Number((resolvedSharesAllotted * sharePrice).toFixed(2))
+      : app.allottedAmount || 0;
 
-  // Realized Profit / Loss (Gross)
   const realizedProfit =
     app.grossProfit != null
       ? app.grossProfit
-      : isSold && (app.sharesAllotted || 0) > 0
-      ? Number(((app.sharesAllotted * (sellPrice || 0)) - investedAmount).toFixed(2))
+      : isSold && resolvedSharesAllotted > 0
+      ? Number(((resolvedSharesAllotted * (sellPrice || 0)) - investedAmount).toFixed(2))
       : 0;
 
-  // Realized Received Amount (Invested + Realized Profit = Gross Revenue)
   const realizedReceivedAmount =
     app.grossRevenue != null
       ? app.grossRevenue
-      : isSold && (app.sharesAllotted || 0) > 0
+      : isSold && resolvedSharesAllotted > 0
       ? Number((investedAmount + realizedProfit).toFixed(2))
       : 0;
 
-  // Commission in Rupees
   const commissionRupees =
     app.commissionAmount != null
       ? app.commissionAmount
@@ -180,16 +283,13 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
       ? Number(((realizedProfit * (app.commissionRate || 0)) / 100).toFixed(2))
       : 0;
 
-  // Net Profit (Realized Profit/Loss - Commission)
   const netProfit =
     app.netProfit != null
       ? app.netProfit
       : Number((realizedProfit - commissionRupees).toFixed(2));
 
-  // Net Receivable Amount (Realized Received Amount - Commission)
-  // which equals investedAmount + netProfit
   const netReceivableAmount =
-    isSold && (app.sharesAllotted || 0) > 0
+    isSold && resolvedSharesAllotted > 0
       ? Number((realizedReceivedAmount - commissionRupees).toFixed(2))
       : 0;
 
@@ -200,667 +300,766 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
       ? (netProfit / investedAmount) * 100
       : null;
 
+  const heldCurrentValue =
+    currentPrice != null && resolvedSharesAllotted > 0
+      ? resolvedSharesAllotted * currentPrice
+      : null;
+
+  const heldUnrealizedGain =
+    heldCurrentValue != null ? heldCurrentValue - investedAmount : null;
+  const heldUnrealizedPct =
+    heldUnrealizedGain != null && investedAmount > 0
+      ? (heldUnrealizedGain / investedAmount) * 100
+      : null;
+
+  const handleCheckAllotment = async (force = false) => {
+    if (checkingAllotment) return;
+    setCheckingAllotment(true);
+    setAllotmentError(null);
+    try {
+      const res = await allotmentApi.checkApplicationAllotment(app.id, force);
+      if (res?.success && res.data) {
+        const result = res.data;
+        setLocalAllotmentResult(result);
+
+        if (result.status === 'ALLOTTED' || result.status === 'NOT_ALLOTTED') {
+          try {
+            const appRes = await applicationApi.getApplicationById(app.id);
+            if (appRes?.success && appRes.data) {
+              const mergedApp: Application = {
+                ...app,
+                ...appRes.data,
+                ipo: appRes.data.ipo ?? app.ipo,
+                dematAccount: appRes.data.dematAccount ?? app.dematAccount,
+                fundingSource: appRes.data.fundingSource ?? app.fundingSource,
+              };
+              setLocalApp(mergedApp);
+              onAllotmentUpdated?.(mergedApp);
+            } else {
+              onAllotmentUpdated?.();
+            }
+          } catch {
+            onAllotmentUpdated?.();
+          }
+        }
+      }
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setAllotmentError(apiErr?.message || 'Unable to verify allotment right now.');
+    } finally {
+      setCheckingAllotment(false);
+    }
+  };
+
+  const renderStatusBadge = () => {
+    if (isClosed) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-800 border border-purple-200">
+          Closed
+        </span>
+      );
+    }
+    if (isSettled) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+          Settled
+        </span>
+      );
+    }
+    if (isAllotmentStage) {
+      if (isAllotted) {
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">
+            Allotted
+          </span>
+        );
+      }
+      if (isNotAllotted) {
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+            Not Allotted
+          </span>
+        );
+      }
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+          Allotted / Not Allotted
+        </span>
+      );
+    }
+    if (statusCode === 'LISTED' || (isAllotted && app.ipo?.status?.code === 'LISTED')) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
+          Listed
+        </span>
+      );
+    }
+    if (isAllotted) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200">
+          Allotted
+        </span>
+      );
+    }
+    if (isPartiallyAllotted) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+          Partial
+        </span>
+      );
+    }
+    if (isNotAllotted) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+          Not Allotted
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+        Pending
+      </span>
+    );
+  };
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={onClose}
-    >
+    <>
       <div
-        className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+        onClick={onClose}
       >
-        {/* ================= MODAL HEADER ================= */}
-        <div className="px-4 py-3.5 sm:px-6 sm:py-5 border-b border-slate-100 flex items-start justify-between gap-3 bg-gradient-to-r from-slate-50/90 to-white">
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#0e4b3e] text-white flex items-center justify-center font-bold text-lg shadow-sm flex-shrink-0">
-              {app.ipo?.companyName ? app.ipo.companyName.charAt(0).toUpperCase() : 'I'}
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+        <div
+          className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* ================= MODAL HEADER ================= */}
+          <div className="relative z-20 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200/80 flex items-center justify-between gap-3 bg-gradient-to-r from-slate-50/90 to-white">
+            <div className="min-w-0 flex-1">
+              <div ref={infoPopoverRef} className="relative inline-flex items-center gap-1.5 max-w-full">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
                   {app.ipo?.companyName || 'IPO Application'}
                 </h2>
-                {app.ipo?.symbol && (
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                    {app.ipo.symbol}
-                  </span>
+                <button
+                  type="button"
+                  onClick={() => setShowIpoInfo((prev) => !prev)}
+                  aria-expanded={showIpoInfo}
+                  aria-label="IPO quick info"
+                  className={`inline-flex items-center justify-center w-5 h-5 rounded-full border transition-colors shrink-0 cursor-pointer ${
+                    showIpoInfo
+                      ? 'bg-[#0e4b3e] text-white border-[#0e4b3e]'
+                      : 'bg-slate-100 text-slate-500 border-slate-200 hover:text-[#0e4b3e] hover:border-emerald-300'
+                  }`}
+                >
+                  <Info className="w-3 h-3" />
+                </button>
+
+                {/* Floating Tooltip Popover */}
+                {showIpoInfo && (
+                  <div
+                    role="tooltip"
+                    className="absolute left-0 top-full mt-2 w-64 sm:w-72 z-40 rounded-xl bg-white border border-slate-200 shadow-xl p-3.5 text-xs animate-in fade-in zoom-in-95 duration-100"
+                  >
+                    <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        IPO Details
+                      </span>
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-[#0e4b3e] border border-emerald-200">
+                        {app.ipo?.ipoType?.displayName || 'Main Board'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Offer Price</span>
+                        <span className="font-bold text-slate-900 font-mono">
+                          {sharePrice > 0 ? formatINR(sharePrice) : '—'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Lot Size</span>
+                        <span className="font-semibold text-slate-900">
+                          {lotSize} shares{minInvestment > 0 ? ` (${formatINR(minInvestment)})` : ''}
+                        </span>
+                      </div>
+
+                      {ENABLE_IPO_PREMIUM_DATA && isPendingOrAllotmentTooltipStatus && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">GMP</span>
+                          {gmpVal != null ? (
+                            <span
+                              className={`font-bold font-mono ${
+                                gmpVal > 0 || (gmpPct != null && gmpPct > 0)
+                                  ? 'text-emerald-700'
+                                  : gmpVal < 0 || (gmpPct != null && gmpPct < 0)
+                                    ? 'text-rose-600'
+                                    : 'text-slate-900'
+                              }`}
+                            >
+                              {formatINR(gmpVal)}
+                              {gmpPct != null && (
+                                <span className="ml-1 text-[11px] font-semibold">
+                                  ({gmpPct > 0 ? '+' : ''}
+                                  {gmpPct.toFixed(1)}%)
+                                </span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </div>
+                      )}
+
+                      {showListingFieldsInTooltip && (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500">Listing Price</span>
+                            {listingPrice != null ? (
+                              <span className="font-bold text-slate-900 font-mono">
+                                {formatINR(listingPrice)}
+                                {listingPercentage != null && (
+                                  <span
+                                    className={`ml-1 text-[11px] ${
+                                      listingPercentage >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                                    }`}
+                                  >
+                                    ({listingPercentage >= 0 ? '+' : ''}
+                                    {listingPercentage.toFixed(1)}%)
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">Awaiting listing</span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500">Current Price</span>
+                            {cmpLoading ? (
+                              <span className="inline-flex items-center gap-1 text-slate-400">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                Fetching...
+                              </span>
+                            ) : currentPrice != null ? (
+                              <span className="font-bold text-slate-900 font-mono">
+                                {formatINR(currentPrice)}
+                                {currentPercentage != null && (
+                                  <span
+                                    className={`ml-1 text-[11px] ${
+                                      currentPercentage >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                                    }`}
+                                  >
+                                    ({currentPercentage >= 0 ? '+' : ''}
+                                    {currentPercentage.toFixed(1)}%)
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 )}
-                <span className="text-xs font-medium px-2 py-0.5 rounded bg-emerald-50 text-[#0e4b3e] border border-emerald-200">
-                  {app.ipo?.ipoType?.displayName || 'Main Board'}
-                </span>
               </div>
+
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-slate-500">
+                <span>{app.ipo?.ipoType?.displayName || 'Main Board'}</span>
+                {app.ipo?.symbol && (
+                  <>
+                    <span>·</span>
+                    <span className="font-medium text-slate-600">{app.ipo.symbol}</span>
+                  </>
+                )}
+                {app.createdAt && (
+                  <>
+                    <span>·</span>
+                    <span>{formatDate(app.createdAt)}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {renderStatusBadge()}
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                aria-label="Close dialog"
+              >
+                <X className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Status Badge */}
-            {isClosed ? (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-800 border border-purple-200">
-                Closed
-              </span>
-            ) : isSettled ? (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                Settled
-              </span>
-            ) : app.status?.code === 'LISTED' || app.ipo?.status?.code === 'LISTED' ? (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
-                Listed
-              </span>
-            ) : isAllotted ? (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">
-                Allotted ({app.sharesAllotted} shares)
-              </span>
-            ) : isPartiallyAllotted ? (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                Partially Allotted
-              </span>
-            ) : isNotAllotted ? (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                Not Allotted
-              </span>
-            ) : (
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">
-                Pending Allotment
-              </span>
+          {/* ================= MODAL BODY ================= */}
+          <div className="overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 space-y-4">
+            {/* ---------- SECTION 1: APPLICATION DETAILS ---------- */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Application Details
+                </h3>
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                  {app.category?.displayName || app.category?.code || 'Retail'}
+                </span>
+              </div>
+
+              {/* Demat & Funding Pair */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#0e4b3e] border border-emerald-200/70 flex items-center justify-center shrink-0">
+                    <User className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      Account Holder
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                      {app.dematAccount?.holderName || '—'}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {app.dematAccount?.holderType?.displayName || 'Self'}
+                      {app.dematAccount?.panNumber ? ` · ${formatPan(app.dematAccount.panNumber)}` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
+                  <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
+                    <Landmark className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      Funding Source
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                      {app.fundingSource?.displayLabel || app.fundingSource?.investorName || '—'}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {app.fundingSource?.bank?.displayName || 'Bank'} ·{' '}
+                      {app.fundingSource?.fundingMethod?.displayName || 'UPI'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Structured Bid & Allocation Strip */}
+              <div className="grid grid-cols-3 rounded-xl border border-slate-200 bg-white divide-x divide-slate-100">
+                <div className="p-3 min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Applied
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold text-slate-900 font-mono mt-0.5 truncate">
+                    {formatINR(app.appliedAmount)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    {app.lotsApplied} {app.lotsApplied === 1 ? 'Lot' : 'Lots'} · {app.sharesApplied} shares
+                  </div>
+                </div>
+
+                <div className="p-3 min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Allotted
+                  </div>
+                  {resolvedSharesAllotted > 0 ? (
+                    <>
+                      <div className="text-xs sm:text-sm font-bold text-emerald-700 mt-0.5 truncate">
+                        {resolvedSharesAllotted} shares
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono truncate">
+                        {formatINR(investedAmount)}
+                      </div>
+                    </>
+                  ) : isRegistrarMissing ? (
+                    <>
+                      <div className="text-xs sm:text-sm font-bold text-amber-700 mt-0.5 truncate">
+                        Not Found
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">Manual check</div>
+                    </>
+                  ) : isAllotmentUnchecked ? (
+                    <>
+                      <div className="text-xs sm:text-sm font-semibold text-amber-700 mt-0.5 truncate">
+                        Unchecked
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">Verify allotment</div>
+                    </>
+                  ) : isNotAllotted || (isClosed && !isSold) ? (
+                    <>
+                      <div className="text-xs sm:text-sm font-bold text-rose-600 mt-0.5 truncate">
+                        Not Allotted
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">0 shares</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-xs sm:text-sm font-semibold text-slate-600 mt-0.5 truncate">
+                        Pending
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">Awaiting result</div>
+                    </>
+                  )}
+                </div>
+
+                <div className="p-3 min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Commission
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold text-slate-900 font-mono mt-0.5 truncate">
+                    {app.commissionRate != null ? `${app.commissionRate}%` : '0%'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    {app.saleDate ? `Sold ${formatDate(app.saleDate)}` : 'Profit share'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Inline Allotment Error Banner */}
+            {allotmentError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-center justify-between gap-2 text-xs text-rose-700">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{allotmentError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCheckAllotment(true)}
+                  disabled={checkingAllotment}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 font-semibold hover:bg-rose-100 shrink-0 cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
             )}
 
-            {/* Close Button */}
+            {/* ---------- SECTION 2: FINANCIAL SUMMARY / ALLOTMENT ACTION ---------- */}
+            {isSold && resolvedSharesAllotted > 0 ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <TrendingUp className="w-3.5 h-3.5 text-emerald-700" />
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Financial Summary
+                    </h3>
+                  </div>
+                  {roiPercent != null && (
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                        roiPercent >= 0
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}
+                    >
+                      {roiPercent >= 0 ? '+' : ''}
+                      {roiPercent.toFixed(1)}% ROI
+                    </span>
+                  )}
+                </div>
+
+                {/* Featured Outcome Banner */}
+                <div className="rounded-xl bg-[#06261f] text-white p-4 border border-[#0d3f34] grid grid-cols-2 gap-4">
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300/80">
+                      Net Profit
+                    </div>
+                    <div
+                      className={`text-lg sm:text-xl font-extrabold font-mono mt-0.5 ${
+                        netProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {netProfit >= 0 ? '+' : ''}
+                      {formatINR(netProfit, { showDecimals: true })}
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300/80">
+                      Net Receivable
+                    </div>
+                    <div className="text-lg sm:text-xl font-extrabold font-mono text-white mt-0.5">
+                      {formatINR(netReceivableAmount, { showDecimals: true })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact Financial Ledger */}
+                <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 text-xs">
+                  <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Invested Capital</span>
+                    <span className="font-bold text-slate-900 font-mono">
+                      {formatINR(investedAmount)}
+                    </span>
+                  </div>
+
+                  <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Sell Price</span>
+                    <span className="font-bold text-slate-900 font-mono">
+                      {formatINR(sellPrice!, { showDecimals: true })}
+                      {sellGainPercent != null && (
+                        <span
+                          className={`ml-1.5 text-[11px] font-semibold ${
+                            sellGainPercent >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                          }`}
+                        >
+                          ({sellGainPercent >= 0 ? '+' : ''}
+                          {sellGainPercent.toFixed(1)}%)
+                        </span>
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-slate-500">Gross Profit</span>
+                    <span
+                      className={`font-bold font-mono ${
+                        realizedProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                      }`}
+                    >
+                      {realizedProfit >= 0 ? '+' : ''}
+                      {formatINR(realizedProfit, { showDecimals: true })}
+                    </span>
+                  </div>
+
+                  <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-slate-500">
+                      Commission ({app.commissionRate || 0}%)
+                    </span>
+                    <span className="font-bold text-amber-700 font-mono">
+                      {commissionRupees > 0 ? '−' : ''}
+                      {formatINR(commissionRupees, { showDecimals: true })}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : isRegistrarMissing ? (
+              <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                    <AlertCircle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-900">
+                      Allotment Not Found in Registrar
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      Add your allotted shares manually or retry checking registrar data.
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowManualModal(true)}
+                    disabled={checkingAllotment}
+                    className="flex-1 px-3 py-2 rounded-lg text-xs font-semibold bg-[#0e4b3e] hover:bg-[#0b382e] text-white transition-colors cursor-pointer"
+                  >
+                    Add Manual Allotment
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCheckAllotment(true)}
+                    disabled={checkingAllotment}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingAllotment ? 'animate-spin' : ''}`} />
+                    <span>Recheck</span>
+                  </button>
+                </div>
+              </div>
+            ) : isAllotmentUnchecked ? (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+                    <SearchCheck className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">
+                      Allotment Not Checked Yet
+                    </div>
+                    <div className="text-[11px] text-slate-600">
+                      Applied {formatINR(app.appliedAmount)} · Check registrar result
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCheckAllotment(false)}
+                  disabled={checkingAllotment}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#0e4b3e] hover:bg-[#0b382e] text-white disabled:opacity-60 transition-colors shrink-0 cursor-pointer"
+                >
+                  {checkingAllotment ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Checking...</span>
+                    </>
+                  ) : (
+                    <span>Check Allotment</span>
+                  )}
+                </button>
+              </div>
+            ) : isAllotted && resolvedSharesAllotted > 0 ? (
+              <div className="rounded-xl bg-[#e8f5ee] border border-emerald-200 p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-100 text-[#0e4b3e] flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">
+                      Held Capital · {formatINR(investedAmount)}
+                    </div>
+                    <div className="text-[11px] text-slate-600">
+                      {resolvedSharesAllotted} shares allotted · awaiting sale
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {ENABLE_IPO_PREMIUM_DATA && (cmpLoading || heldCurrentValue != null) && (
+                    <div className="text-right">
+                      <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">
+                        Current Value
+                      </div>
+                      {cmpLoading ? (
+                        <div className="flex items-center justify-end gap-1 text-xs text-slate-500 mt-0.5">
+                          <Loader2 className="w-3 h-3 animate-spin text-[#0e4b3e]" />
+                          <span>Fetching...</span>
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="text-sm font-bold text-[#0e4b3e] font-mono">
+                            {formatINR(heldCurrentValue!)}
+                          </div>
+                          {heldUnrealizedGain != null && heldUnrealizedPct != null && (
+                            <div
+                              className={`text-[10px] font-semibold font-mono ${
+                                heldUnrealizedGain >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                              }`}
+                            >
+                              {heldUnrealizedGain >= 0 ? '+' : ''}
+                              {formatINR(heldUnrealizedGain)} ({heldUnrealizedPct >= 0 ? '+' : ''}
+                              {heldUnrealizedPct.toFixed(1)}%)
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {isAllotmentStage && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCheckAllotment(true)}
+                      disabled={checkingAllotment}
+                      title="Recheck allotment"
+                      aria-label="Recheck allotment"
+                      className="p-1.5 rounded-lg border border-emerald-200 bg-white text-slate-500 hover:text-[#0e4b3e] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${checkingAllotment ? 'animate-spin text-[#0e4b3e]' : ''}`} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : isNotAllotted || (isClosed && !isSold) ? (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-600 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    <span className="font-semibold text-slate-900">Not Allotted</span> ·{' '}
+                    {formatINR(app.appliedAmount)} unblocked/refunded
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-bold text-slate-700 font-mono">₹0 P&amp;L</span>
+                  {isAllotmentStage && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCheckAllotment(true)}
+                      disabled={checkingAllotment}
+                      title="Recheck allotment"
+                      aria-label="Recheck allotment"
+                      className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${checkingAllotment ? 'animate-spin text-[#0e4b3e]' : ''}`} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    <span className="font-semibold text-slate-900">Blocked Capital</span> ·{' '}
+                    Awaiting allotment
+                  </div>
+                </div>
+                <span className="text-xs font-bold text-slate-900 font-mono shrink-0">
+                  {formatINR(app.appliedAmount)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* ================= MODAL FOOTER ================= */}
+          <div className="px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
+            {onDelete ? (
+              <button
+                type="button"
+                onClick={() => onDelete(app)}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl sm:rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Application</span>
+              </button>
+            ) : (
+              <div />
+            )}
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-              aria-label="Close dialog"
+              className="w-full sm:w-auto px-4 py-2 rounded-xl sm:rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              Close
             </button>
           </div>
-        </div>
-
-        {/* ================= MODAL BODY ================= */}
-        <div className="overflow-y-auto px-6 py-6 space-y-6">
-          {/* Key Financial Highlights Strip (If Allotted/Sold) */}
-          {isSold && (app.sharesAllotted || 0) > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 bg-gradient-to-br from-slate-900 to-slate-800 p-4 rounded-xl text-white shadow-sm">
-              <div className="space-y-0.5">
-                <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
-                  Invested
-                </span>
-                <div className="text-base sm:text-lg font-bold font-mono">
-                  {formatINR(investedAmount)}
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  {app.sharesAllotted} shares @ {formatINR(sharePrice)}
-                </div>
-              </div>
-
-              <div className="space-y-0.5">
-                <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
-                  Realized Return
-                </span>
-                <div
-                  className={`text-base sm:text-lg font-bold font-mono ${
-                    realizedProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {realizedProfit >= 0 ? '+' : ''}
-                  {formatINR(realizedProfit, { showDecimals: true })}
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  {sellGainPercent != null ? `${sellGainPercent >= 0 ? '+' : ''}${sellGainPercent.toFixed(1)}% vs offer` : 'Gross gain'}
-                </div>
-              </div>
-
-              <div className="space-y-0.5">
-                <span className="text-[11px] font-medium text-emerald-300 uppercase tracking-wider">
-                  Net Profit
-                </span>
-                <div
-                  className={`text-base sm:text-lg font-bold font-mono ${
-                    netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {netProfit >= 0 ? '+' : ''}
-                  {formatINR(netProfit, { showDecimals: true })}
-                </div>
-                <div className="text-[11px] text-emerald-300/80">
-                  {roiPercent != null ? `${roiPercent >= 0 ? '+' : ''}${roiPercent.toFixed(1)}% ROI` : 'After commission'}
-                </div>
-              </div>
-
-              <div className="space-y-0.5 bg-emerald-950/60 border border-emerald-500/30 p-2.5 rounded-lg">
-                <span className="text-[11px] font-semibold text-emerald-300 uppercase tracking-wider">
-                  Net Receivable
-                </span>
-                <div className="text-base sm:text-lg font-extrabold font-mono text-emerald-300">
-                  {formatINR(netReceivableAmount, { showDecimals: true })}
-                </div>
-                <div className="text-[10px] text-emerald-200/70">
-                  Direct capital return
-                </div>
-              </div>
-            </div>
-          ) : isAllotted ? (
-            <div className="bg-[#e8f5ee] border border-emerald-200 rounded-xl p-4 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-emerald-100 text-[#0e4b3e] flex items-center justify-center flex-shrink-0">
-                  <CheckCircle2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">
-                    Allotment Confirmed · {app.sharesAllotted} Shares
-                  </h4>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Invested capital: <span className="font-semibold">{formatINR(investedAmount)}</span>. Shares currently held in Demat account.
-                  </p>
-                </div>
-              </div>
-              {ENABLE_IPO_PREMIUM_DATA && (cmpLoading || currentPrice != null) && (
-                <div className="text-right">
-                  <div className="text-xs text-slate-500 font-medium">Current Market Value</div>
-                  <div className="text-base font-bold text-[#0e4b3e] font-mono flex items-center justify-end gap-1.5">
-                    {cmpLoading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0e4b3e]" />
-                        <span className="text-xs font-medium text-slate-500 font-sans">Fetching...</span>
-                      </>
-                    ) : (
-                      formatINR((app.sharesAllotted || 0) * (currentPrice ?? 0))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : isNotAllotted ? (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center flex-shrink-0">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-slate-900">
-                  Allotment Not Received
-                </h4>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Applied capital of <span className="font-semibold">{formatINR(app.appliedAmount)}</span> is unblocked/refunded to funding source. Zero net loss.
-                </p>
-              </div>
-            </div>
-          ) : null}
-
-          {/* ================= CATEGORY 1: IPO DETAILS ================= */}
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-emerald-700" />
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                  IPO Details
-                </h3>
-              </div>
-              <span className="text-[11px] font-medium text-slate-500">
-                Market & Issue Parameters
-              </span>
-            </div>
-
-            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {/* 1. IPO Name */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  IPO Name
-                </span>
-                <div className="text-sm font-bold text-slate-900 leading-tight">
-                  {app.ipo?.companyName || '—'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {app.ipo?.symbol ? `${app.ipo.symbol} · ` : ''}
-                  {app.ipo?.ipoType?.displayName || 'Main Board'}
-                </div>
-              </div>
-
-              {/* 5. Share Price */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Share Price (Offer Price)
-                </span>
-                <div className="text-sm font-bold text-slate-900 font-mono">
-                  {sharePrice > 0 ? formatINR(sharePrice) : '—'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  Cut-off issue price per share
-                </div>
-              </div>
-
-              {/* 6. Minimum Investment */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Minimum Investment
-                </span>
-                <div className="text-sm font-bold text-slate-900 font-mono">
-                  {minInvestment > 0 ? formatINR(minInvestment) : '—'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  1 Lot = {lotSize} shares
-                </div>
-              </div>
-
-              {ENABLE_IPO_PREMIUM_DATA && (
-                <>
-                  {/* 10. Listing Price & Percentage */}
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                      Listing Price & Gain
-                    </span>
-                    {listingPrice != null ? (
-                      <div>
-                        <div className="text-sm font-bold text-slate-900 font-mono flex items-center gap-1.5">
-                          <span>{formatINR(listingPrice)}</span>
-                          {listingPercentage != null && (
-                            <span
-                              className={`text-xs font-semibold px-1.5 py-0.2 rounded ${
-                                listingPercentage >= 0
-                                  ? 'text-emerald-700 bg-emerald-50'
-                                  : 'text-rose-700 bg-rose-50'
-                              }`}
-                            >
-                              {listingPercentage >= 0 ? '+' : ''}
-                              {listingPercentage.toFixed(2)}%
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          {app.ipo?.listingDate ? `Listed on ${formatDate(app.ipo.listingDate)}` : 'Listing day return'}
-                        </div>
-                      </div>
-                    ) : (
-                      <div>
-                        <div className="text-sm font-medium text-slate-400">
-                          Awaiting listing
-                        </div>
-                        <div className="text-xs text-slate-400">
-                          {app.ipo?.listingDate ? `Listing: ${formatDate(app.ipo.listingDate)}` : 'Listing date not declared'}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 11. Current Price & Percentage */}
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide flex items-center gap-1">
-                      <span>Current Price & Gain</span>
-                      {cmpLoading && <Loader2 className="w-3 h-3 animate-spin text-slate-400" />}
-                    </span>
-                    {cmpLoading ? (
-                      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 py-0.5">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Fetching live price...</span>
-                      </div>
-                    ) : currentPrice != null ? (
-                      <div>
-                        <div className="text-sm font-bold text-slate-900 font-mono flex items-center gap-1.5">
-                          <span>{formatINR(currentPrice)}</span>
-                          {currentPercentage != null && (
-                            <span
-                              className={`text-xs font-semibold px-1.5 py-0.2 rounded ${
-                                currentPercentage >= 0
-                                  ? 'text-emerald-700 bg-emerald-50'
-                                  : 'text-rose-700 bg-rose-50'
-                              }`}
-                            >
-                              {currentPercentage >= 0 ? '+' : ''}
-                              {currentPercentage.toFixed(2)}%
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          vs Offer Price ({formatINR(sharePrice)})
-                        </div>
-                      </div>
-                    ) : (
-                      <div>
-                        <div className="text-sm font-medium text-slate-400">—</div>
-                        <div className="text-xs text-slate-400">Live price not declared</div>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* ================= CATEGORY 2: APPLICATION DETAILS ================= */}
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-sky-700" />
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                  Application Details
-                </h3>
-              </div>
-              <span className="text-[11px] font-medium text-slate-500">
-                Bid, Holder & Allocation Profile
-              </span>
-            </div>
-
-            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {/* 2. Account Holder Name */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Account Holder Name
-                </span>
-                <div className="text-sm font-bold text-slate-900">
-                  {app.dematAccount?.holderName || '—'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {app.dematAccount?.holderType?.displayName || 'Self'}
-                  {app.dematAccount?.panNumber ? ` · ${formatPan(app.dematAccount.panNumber)}` : ''}
-                </div>
-              </div>
-
-              {/* 3. Funding Source Name */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Funding Source Name
-                </span>
-                <div className="text-sm font-bold text-slate-900 truncate">
-                  {app.fundingSource?.displayLabel || app.fundingSource?.investorName || '—'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {app.fundingSource?.bank?.displayName || 'Bank'} · {app.fundingSource?.fundingMethod?.displayName || 'UPI'}
-                </div>
-              </div>
-
-              {/* 4. Category */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Category (Quota)
-                </span>
-                <div className="text-sm font-bold text-slate-900">
-                  {app.category?.displayName || app.category?.code || 'Retail'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {app.applicationType?.displayName || 'Normal application'}
-                </div>
-              </div>
-
-              {/* 8. Applied Lots / Shares */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Applied Lots / Shares
-                </span>
-                <div className="text-sm font-bold text-slate-900">
-                  {app.lotsApplied} {app.lotsApplied === 1 ? 'Lot' : 'Lots'} ({app.sharesApplied} Shares)
-                </div>
-                <div className="text-xs text-slate-500">
-                  Applied Capital: {formatINR(app.appliedAmount)}
-                </div>
-              </div>
-
-              {/* 9. Allotted Shares */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Allotted Shares
-                </span>
-                <div className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                  <span className={app.sharesAllotted > 0 ? 'text-emerald-700' : 'text-slate-800'}>
-                    {app.sharesAllotted || 0} Shares
-                  </span>
-                  {app.sharesAllotted > 0 && (
-                    <span className="text-[10px] font-semibold px-1.5 py-0.2 bg-emerald-50 text-emerald-700 rounded border border-emerald-200">
-                      Confirmed
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs text-slate-500">
-                  Allotted Capital: {formatINR(app.allottedAmount || 0)}
-                </div>
-              </div>
-
-              {/* 7. Commission */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Commission Rate
-                </span>
-                <div className="text-sm font-bold text-slate-900 font-mono">
-                  {app.commissionRate != null ? `${app.commissionRate}%` : '0%'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  Agreed profit sharing percentage
-                </div>
-              </div>
-
-              {/* 13. Sell Date */}
-              <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                  Sell Date
-                </span>
-                <div className="text-sm font-bold text-slate-900">
-                  {app.saleDate ? formatDate(app.saleDate) : 'Not sold yet'}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {app.saleDate ? 'Market execution date' : 'Awaiting exit order'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ================= CATEGORY 3: FINANCIALS ================= */}
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-700" />
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                  Financials & Realized Returns
-                </h3>
-              </div>
-              <span className="text-[11px] font-medium text-slate-500">
-                P&amp;L, Commission &amp; Settlement
-              </span>
-            </div>
-
-            <div className="p-5 space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {/* 12. Sell Price and Percentage */}
-                <div className="space-y-1 p-3 rounded-lg bg-slate-50/80 border border-slate-200/80">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                    Sell Price & Gain %
-                  </span>
-                  {sellPrice != null ? (
-                    <div>
-                      <div className="text-base font-bold text-slate-900 font-mono flex items-center gap-1.5">
-                        <span>{formatINR(sellPrice, { showDecimals: true })}</span>
-                        {sellGainPercent != null && (
-                          <span
-                            className={`text-xs font-semibold px-1.5 py-0.2 rounded ${
-                              sellGainPercent >= 0
-                                ? 'text-emerald-700 bg-emerald-50'
-                                : 'text-rose-700 bg-rose-50'
-                            }`}
-                          >
-                            {sellGainPercent >= 0 ? '+' : ''}
-                            {sellGainPercent.toFixed(2)}%
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        vs Offer Price ({formatINR(sharePrice)})
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="text-sm font-medium text-slate-400">Not sold yet</div>
-                      <div className="text-xs text-slate-400">No sell price recorded</div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 14. Realized Profit / Loss */}
-                <div className="space-y-1 p-3 rounded-lg bg-slate-50/80 border border-slate-200/80">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                    Realized Profit / Loss
-                  </span>
-                  {isSold ? (
-                    <div>
-                      <div
-                        className={`text-base font-bold font-mono ${
-                          realizedProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
-                        }`}
-                      >
-                        {realizedProfit >= 0 ? '+' : ''}
-                        {formatINR(realizedProfit, { showDecimals: true })}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        Gross realized capital gain
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="text-sm font-medium text-slate-400">₹0.00</div>
-                      <div className="text-xs text-slate-400">Unrealized / awaiting sale</div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 15. Realized Received Amount */}
-                <div className="space-y-1 p-3 rounded-lg bg-slate-50/80 border border-slate-200/80">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                    Realized Received Amount
-                  </span>
-                  {isSold ? (
-                    <div>
-                      <div className="text-base font-bold text-slate-900 font-mono">
-                        {formatINR(realizedReceivedAmount, { showDecimals: true })}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        Invested ({formatINR(investedAmount)}) + Profit ({formatINR(realizedProfit)})
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="text-sm font-medium text-slate-400">
-                        {investedAmount > 0 ? formatINR(investedAmount) : '—'}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {investedAmount > 0 ? 'Invested capital held' : 'Awaiting allotment'}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 16. Commission in Rupees */}
-                <div className="space-y-1 p-3 rounded-lg bg-slate-50/80 border border-slate-200/80">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                    Commission in Rupees
-                  </span>
-                  {isSold ? (
-                    <div>
-                      <div className="text-base font-bold text-amber-700 font-mono">
-                        {formatINR(commissionRupees, { showDecimals: true })}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        {app.commissionRate || 0}% of Realized Profit
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="text-sm font-medium text-slate-400">₹0.00</div>
-                      <div className="text-xs text-slate-400">Calculated on gross profit</div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 17. Net Profit */}
-                <div className="space-y-1 p-3 rounded-lg bg-emerald-50/70 border border-emerald-200">
-                  <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wide">
-                    Net Profit
-                  </span>
-                  {isSold ? (
-                    <div>
-                      <div
-                        className={`text-base font-extrabold font-mono ${
-                          netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
-                        }`}
-                      >
-                        {netProfit >= 0 ? '+' : ''}
-                        {formatINR(netProfit, { showDecimals: true })}
-                      </div>
-                      <div className="text-xs text-emerald-800/80 mt-0.5">
-                        Realized Profit − Commission ({formatINR(commissionRupees)})
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="text-sm font-medium text-slate-400">₹0.00</div>
-                      <div className="text-xs text-slate-400">Post-commission net gain</div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 18. Net Receivable Amount */}
-                <div className="space-y-1 p-3 rounded-lg bg-[#e8f5ee] border-2 border-emerald-300 shadow-xs">
-                  <span className="text-[11px] font-bold text-[#0e4b3e] uppercase tracking-wide flex items-center gap-1">
-                    <Banknote className="w-3.5 h-3.5" />
-                    Net Receivable Amount
-                  </span>
-                  {isSold ? (
-                    <div>
-                      <div className="text-lg font-extrabold text-[#0e4b3e] font-mono">
-                        {formatINR(netReceivableAmount, { showDecimals: true })}
-                      </div>
-                      <div className="text-xs text-emerald-800 font-medium mt-0.5">
-                        Received Amount − Commission ({formatINR(commissionRupees)})
-                      </div>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="text-sm font-medium text-slate-400">
-                        {investedAmount > 0 ? formatINR(investedAmount) : '—'}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        Final settlement payable upon sale
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Settlement Formula Audit Note */}
-              <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-lg text-xs text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                  <span>
-                    <strong className="text-slate-800">Settlement Formula:</strong> Realized Received Amount ({formatINR(realizedReceivedAmount)}) − Commission ({formatINR(commissionRupees)}) = Net Receivable ({formatINR(netReceivableAmount)})
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-500 font-medium whitespace-nowrap">
-                  Net Profit: {formatINR(netProfit)}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ================= MODAL FOOTER ================= */}
-        <div className="px-4 py-3 sm:px-6 sm:py-4 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
-          {onDelete ? (
-            <button
-              type="button"
-              onClick={() => onDelete(app)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Application</span>
-            </button>
-          ) : (
-            <div />
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors cursor-pointer"
-          >
-            Close
-          </button>
         </div>
       </div>
-    </div>
+
+      {/* Nested Manual Allotment Modal when Registrar Record Not Found */}
+      <ManualAllotmentModal
+        isOpen={showManualModal}
+        application={app}
+        onClose={() => setShowManualModal(false)}
+        onSuccess={(updatedApp) => {
+          setLocalAllotmentResult(null);
+          setAllotmentError(null);
+          if (updatedApp) {
+            const mergedApp: Application = {
+              ...app,
+              ...updatedApp,
+              ipo: updatedApp.ipo ?? app.ipo,
+              dematAccount: updatedApp.dematAccount ?? app.dematAccount,
+              fundingSource: updatedApp.fundingSource ?? app.fundingSource,
+            };
+            setLocalApp(mergedApp);
+            onAllotmentUpdated?.(mergedApp);
+          } else {
+            onAllotmentUpdated?.();
+          }
+        }}
+      />
+    </>
   );
 };
 

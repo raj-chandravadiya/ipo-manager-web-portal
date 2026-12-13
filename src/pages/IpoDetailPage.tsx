@@ -1386,6 +1386,10 @@ export const IpoDetailPage: React.FC = () => {
         application={selectedDetailApp}
         isOpen={Boolean(selectedDetailApp)}
         onClose={() => setSelectedDetailApp(null)}
+        onAllotmentUpdated={() => {
+          void refreshApplications();
+          void fetchLinkedApplications();
+        }}
       />
     </div>
   );

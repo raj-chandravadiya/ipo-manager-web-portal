@@ -739,6 +739,10 @@ export const DematAccountDetailPage: React.FC = () => {
         application={selectedApp}
         isOpen={Boolean(selectedApp)}
         onClose={() => setSelectedApp(null)}
+        onAllotmentUpdated={() => {
+          void loadAccount();
+          void refreshDematAccounts();
+        }}
       />
     </div>
   );
