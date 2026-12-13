@@ -37,6 +37,7 @@ import { SettleApplicationModal } from '@/components/applications/SettleApplicat
 import { CloseApplicationModal } from '@/components/applications/CloseApplicationModal';
 import { DeleteApplicationModal } from '@/components/applications/DeleteApplicationModal';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
+import { WhatsAppButton } from '@/components/ui/WhatsAppButton';
 import { formatINR, formatDate } from '@/utils/formatters';
 
 const APPLICATION_STATUS_TABS: StatusTabOption[] = [
@@ -901,24 +902,33 @@ export const ApplicationsPage: React.FC = () => {
                           {app.ipo?.companyName || '—'}
                         </button>
 
-                        <div className="relative shrink-0">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveMenuId((prev) => (prev === app.id ? null : app.id));
-                            }}
-                            aria-label={`Actions for application ${app.referenceNumber}`}
-                            className={`p-1 rounded-lg border transition-colors inline-flex items-center justify-center ${
-                              isMenuOpen
-                                ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
-                                : 'border-slate-200 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <WhatsAppButton
+                            application={app}
+                            tabStatus={tabStatus}
+                            effectiveCheckStatus={effectiveStatus}
+                            allottedCount={allottedCount}
+                            className="w-7 h-7"
+                          />
 
-                          {isMenuOpen && (
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveMenuId((prev) => (prev === app.id ? null : app.id));
+                              }}
+                              aria-label={`Actions for application ${app.referenceNumber}`}
+                              className={`p-1 rounded-lg border transition-colors inline-flex items-center justify-center ${
+                                isMenuOpen
+                                  ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                                  : 'border-slate-200 text-slate-600 hover:bg-slate-100'
+                              }`}
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+
+                            {isMenuOpen && (
                             <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl shadow-xl border border-slate-200/90 py-1 z-40 text-left divide-y divide-slate-100">
                               <div className="py-0.5">
                                 <button
@@ -1024,6 +1034,7 @@ export const ApplicationsPage: React.FC = () => {
                               </div>
                             </div>
                           )}
+                          </div>
                         </div>
                       </div>
 
@@ -1303,6 +1314,23 @@ export const ApplicationsPage: React.FC = () => {
                         ? app.appliedAmount / app.sharesApplied
                         : null;
 
+                    const isChecking = Boolean(checkingAllotmentIds[app.id]);
+                    const result = allotmentResults[app.id];
+                    const savedCheck = app.allotmentCheck ?? null;
+                    const hasAllotmentRecord = Boolean(result || savedCheck);
+                    const effectiveStatus = result?.status ?? savedCheck?.status ?? null;
+                    const rowError = allotmentErrors[app.id];
+                    const allottedCount =
+                      effectiveStatus === 'ALLOTTED'
+                        ? (result?.sharesAllotted ??
+                          savedCheck?.sharesAllotted ??
+                          app.sharesAllotted ??
+                          0)
+                        : !canCheckAllotmentColumn
+                          ? (app.sharesAllotted || 0)
+                          : 0;
+                    const canRecheckRow = canCheckAllotmentColumn;
+
                     return (
                       <tr
                         key={app.id}
@@ -1357,24 +1385,6 @@ export const ApplicationsPage: React.FC = () => {
                         {showAllottedShares && (
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             {(() => {
-                              const isChecking = Boolean(checkingAllotmentIds[app.id]);
-                              const result = allotmentResults[app.id];
-                              const savedCheck = app.allotmentCheck ?? null;
-                              const hasAllotmentRecord = Boolean(result || savedCheck);
-                              const effectiveStatus = result?.status ?? savedCheck?.status ?? null;
-                              const rowError = allotmentErrors[app.id];
-                              const allottedCount =
-                                effectiveStatus === 'ALLOTTED'
-                                  ? (result?.sharesAllotted ??
-                                    savedCheck?.sharesAllotted ??
-                                    app.sharesAllotted ??
-                                    0)
-                                  : !canCheckAllotmentColumn
-                                    ? (app.sharesAllotted || 0)
-                                    : 0;
-
-                              const canRecheckRow = canCheckAllotmentColumn;
-
                               if (rowError) {
                                 return (
                                   <div className="space-y-1">
@@ -1732,25 +1742,34 @@ export const ApplicationsPage: React.FC = () => {
                           </td>
                         )}
 
-                        {/* Action Column (Three-dots button with strictly ONE action: View Details) */}
+                        {/* Action Column (WhatsApp quick action + Three-dots menu) */}
                         <td className="py-3.5 px-4 text-right relative whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveMenuId((prev) =>
-                                prev === app.id ? null : app.id
-                              );
-                            }}
-                            className={`p-1.5 rounded-lg border transition-colors inline-flex items-center justify-center ${
-                              isMenuOpen
-                                ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
-                                : 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                            }`}
-                            aria-label={`Actions for application ${app.referenceNumber}`}
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <WhatsAppButton
+                              application={app}
+                              tabStatus={tabStatus}
+                              effectiveCheckStatus={effectiveStatus}
+                              allottedCount={allottedCount}
+                              className="p-1.5"
+                            />
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveMenuId((prev) =>
+                                  prev === app.id ? null : app.id
+                                );
+                              }}
+                              className={`p-1.5 rounded-lg border transition-colors inline-flex items-center justify-center ${
+                                isMenuOpen
+                                  ? 'bg-[#e8f5ee] border-emerald-300 text-[#0e4b3e]'
+                                  : 'border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                              }`}
+                              aria-label={`Actions for application ${app.referenceNumber}`}
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                          </div>
 
                           {/* Action Dropdown Menu */}
                           {isMenuOpen && (

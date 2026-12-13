@@ -20,6 +20,7 @@ import type { Application } from '@/types';
 import { formatINR, formatDate } from '@/utils/formatters';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
+import { WhatsAppButton } from '@/components/ui/WhatsAppButton';
 
 interface ApplicationDetailModalProps {
   application: Application | null;
@@ -1013,18 +1014,25 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
 
           {/* ================= MODAL FOOTER ================= */}
           <div className="px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
-            {onDelete ? (
-              <button
-                type="button"
-                onClick={() => onDelete(app)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl sm:rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete Application</span>
-              </button>
-            ) : (
-              <div />
-            )}
+            <div className="w-full sm:w-auto flex flex-col sm:flex-row items-center gap-2">
+              {onDelete && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(app)}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl sm:rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Application</span>
+                </button>
+              )}
+              <WhatsAppButton
+                application={app}
+                effectiveCheckStatus={effectiveCheckStatus}
+                allottedCount={resolvedSharesAllotted}
+                variant="pill"
+                className="w-full sm:w-auto"
+              />
+            </div>
             <button
               type="button"
               onClick={onClose}
