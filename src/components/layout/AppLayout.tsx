@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { Footer } from './Footer';
@@ -37,7 +38,9 @@ export const AppLayout: React.FC = () => {
         <Header onOpenMobile={() => setMobileMenuOpen(true)} />
         <main className="flex-1 md:overflow-y-auto">
           <div className="max-w-7xl mx-auto p-3 sm:p-8 space-y-6">
-            <Outlet />
+            <Suspense fallback={<PageSkeleton />}>
+              <Outlet />
+            </Suspense>
           </div>
           <Footer />
         </main>
