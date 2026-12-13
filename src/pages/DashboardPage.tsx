@@ -489,8 +489,19 @@ export const DashboardPage: React.FC = () => {
             <CardContent className="p-4 sm:p-6 space-y-3 sm:space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm sm:text-base font-bold text-slate-900">Return waterfall</h3>
-                <span className="md:hidden text-xs font-bold text-[#0e4b3e]">
-                  Net {maskFinancialValue(formatINR(waterfall?.netProfit ?? 0))}
+                <span className="md:hidden text-xs">
+                  <span className="font-medium text-slate-500">Net </span>
+                  <span
+                    className={`font-bold ${
+                      hideFinancials
+                        ? 'text-slate-500'
+                        : (waterfall?.netProfit ?? 0) < 0
+                          ? 'text-rose-600'
+                          : 'text-[#0e4b3e]'
+                    }`}
+                  >
+                    {maskFinancialValue(formatINR(waterfall?.netProfit ?? 0))}
+                  </span>
                 </span>
               </div>
 
@@ -684,16 +695,19 @@ export const DashboardPage: React.FC = () => {
                           <span className="text-slate-500">
                             Allotted {maskFinancialValue(formatINR(row.allottedAmount))}
                           </span>
-                          <span
-                            className={`font-semibold ${
-                              hideFinancials
-                                ? 'text-slate-500'
-                                : row.netProfit < 0
-                                  ? 'text-rose-600'
-                                  : 'text-slate-900'
-                            }`}
-                          >
-                            Net {maskFinancialValue(formatINR(row.netProfit))}
+                          <span>
+                            <span className="font-medium text-slate-500">Net </span>
+                            <span
+                              className={`font-semibold ${
+                                hideFinancials
+                                  ? 'text-slate-500'
+                                  : row.netProfit < 0
+                                    ? 'text-rose-600'
+                                    : 'text-emerald-700'
+                              }`}
+                            >
+                              {maskFinancialValue(formatINR(row.netProfit))}
+                            </span>
                           </span>
                         </div>
                       </Link>

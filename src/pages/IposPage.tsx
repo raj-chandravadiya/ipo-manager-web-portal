@@ -862,19 +862,27 @@ export const IposPage: React.FC = () => {
                             <span className="shrink-0 font-semibold text-slate-700">—</span>
                           )
                         ) : (
-                          <span
-                            className={`shrink-0 font-semibold ${
-                              isGmpPositive
-                                ? 'text-emerald-700'
-                                : isGmpNegative
-                                ? 'text-rose-600'
-                                : 'text-slate-700'
-                            }`}
-                          >
-                            {gmpVal !== null
-                              ? `GMP ₹${gmpVal}${gmpPct !== null ? ` (${gmpPct > 0 ? '+' : ''}${gmpPct.toFixed(0)}%)` : ''}`
-                              : '—'}
-                          </span>
+                          gmpVal !== null ? (
+                            <span className="shrink-0">
+                              <span className="font-medium text-slate-500">GMP </span>
+                              <span
+                                className={`font-semibold ${
+                                  isGmpPositive
+                                    ? 'text-emerald-700'
+                                    : isGmpNegative
+                                    ? 'text-rose-600'
+                                    : 'text-slate-700'
+                                }`}
+                              >
+                                ₹{gmpVal}
+                                {gmpPct !== null
+                                  ? ` (${gmpPct > 0 ? '+' : ''}${gmpPct.toFixed(0)}%)`
+                                  : ''}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="shrink-0 font-semibold text-slate-700">—</span>
+                          )
                         )
                       )}
                     </div>

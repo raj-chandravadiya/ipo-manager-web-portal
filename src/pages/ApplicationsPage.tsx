@@ -577,6 +577,26 @@ export const ApplicationsPage: React.FC = () => {
     }
   };
 
+  const computeListedGrossProfit = (
+    tabStatus: string,
+    app: Application,
+    allottedCount: number,
+    sharePrice: number | null,
+  ): { amount: number; percentage: number | null } | null => {
+    if (tabStatus !== 'LISTED' || !ENABLE_IPO_PREMIUM_DATA || allottedCount <= 0) return null;
+    const cmpVal = app.ipo?.currentPrice != null ? Number(app.ipo.currentPrice) : null;
+    if (cmpVal === null || !Number.isFinite(cmpVal)) return null;
+    const invested =
+      (app.allottedAmount || 0) > 0
+        ? Number(app.allottedAmount)
+        : sharePrice != null && sharePrice > 0
+          ? allottedCount * Number(sharePrice)
+          : 0;
+    const amount = Number((allottedCount * cmpVal - invested).toFixed(2));
+    const percentage = invested > 0 ? Number(((amount / invested) * 100).toFixed(1)) : null;
+    return { amount, percentage };
+  };
+
   const isFiltersActive = searchQuery.trim() !== '' || ipoFilter !== 'ALL';
 
   return (
@@ -858,11 +878,13 @@ export const ApplicationsPage: React.FC = () => {
                   const isGmpNegative =
                     (gmpPct !== null && gmpPct < 0) || (gmpVal !== null && gmpVal < 0);
 
-                  const listPriceVal =
-                    app.ipo?.listingPrice != null ? Number(app.ipo.listingPrice) : null;
-                  const cmpPriceVal =
-                    app.ipo?.currentPrice != null ? Number(app.ipo.currentPrice) : null;
                   const isCmpLoading = Boolean(app.ipo?.id && cmpLoadingIds[app.ipo.id]);
+                  const listedGrossProfit = computeListedGrossProfit(
+                    tabStatus,
+                    app,
+                    allottedCount,
+                    sharePrice,
+                  );
 
                   return (
                     <div
@@ -1015,24 +1037,16 @@ export const ApplicationsPage: React.FC = () => {
                         )}
                       </div>
 
-                      {/* Row 3: Category · Lots | Listing+CMP (on Listed) or Gross+Comm (on Settled) */}
+                      {/* Row 3: Category · Lots | Allotted (on Listed) or Gross+Comm (on Settled) */}
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="truncate font-medium text-slate-600">
                           {app.category?.displayName || app.category?.code || 'Retail'} ·{' '}
                           {app.lotsApplied} {app.lotsApplied === 1 ? 'Lot' : 'Lots'}
                         </span>
 
-                        {tabStatus === 'LISTED' && ENABLE_IPO_PREMIUM_DATA && (
-                          <span className="shrink-0 font-semibold text-slate-700 inline-flex items-center gap-1">
-                            <span>List {listPriceVal != null ? `₹${listPriceVal}` : '—'}</span>
-                            <span>·</span>
-                            {isCmpLoading ? (
-                              <span className="inline-flex items-center gap-1 text-slate-400">
-                                Current <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                              </span>
-                            ) : (
-                              <span>Current {cmpPriceVal != null ? `₹${cmpPriceVal}` : '—'}</span>
-                            )}
+                        {tabStatus === 'LISTED' && (effectiveStatus === 'ALLOTTED' || allottedCount > 0) && (
+                          <span className="shrink-0 font-semibold text-emerald-700">
+                            {allottedCount} Shares Alloted
                           </span>
                         )}
 
@@ -1065,58 +1079,51 @@ export const ApplicationsPage: React.FC = () => {
                         <div className="shrink-0">
                           {tabStatus === 'PENDING' ? (
                             ENABLE_IPO_PREMIUM_DATA && (
-                              <span
-                                className={`text-[11px] font-semibold ${
-                                  isGmpPositive
-                                    ? 'text-emerald-700'
-                                    : isGmpNegative
-                                    ? 'text-rose-600'
-                                    : 'text-slate-600'
-                                }`}
-                              >
-                                {gmpVal !== null
-                                  ? `GMP ₹${gmpVal}${
-                                      gmpPct !== null
-                                        ? ` (${gmpPct > 0 ? '+' : ''}${gmpPct.toFixed(0)}%)`
-                                        : ''
-                                    }`
-                                  : 'GMP —'}
+                              <span className="text-[11px]">
+                                <span className="font-medium text-slate-600">GMP </span>
+                                {gmpVal !== null ? (
+                                  <span
+                                    className={`font-semibold ${
+                                      isGmpPositive
+                                        ? 'text-emerald-700'
+                                        : isGmpNegative
+                                        ? 'text-rose-600'
+                                        : 'text-slate-700'
+                                    }`}
+                                  >
+                                    ₹{gmpVal}
+                                    {gmpPct !== null
+                                      ? ` (${gmpPct > 0 ? '+' : ''}${gmpPct.toFixed(0)}%)`
+                                      : ''}
+                                  </span>
+                                ) : (
+                                  <span className="font-medium text-slate-400">—</span>
+                                )}
                               </span>
                             )
-                          ) : tabStatus === 'SETTLED' ? (
-                            <span
-                              className={`font-semibold text-xs ${
-                                netVal != null
-                                  ? netVal >= 0
-                                    ? 'text-emerald-700'
-                                    : 'text-rose-600'
-                                  : 'text-slate-400'
-                              }`}
-                            >
-                              {netVal != null
-                                ? `Net Profit ${netVal >= 0 ? '+' : ''}${formatINR(netVal)}`
-                                : '—'}
+                          ) : tabStatus === 'SETTLED' ||
+                            (tabStatus === 'CLOSED' && (app.sharesAllotted || 0) > 0) ? (
+                            <span className="text-xs">
+                              {netVal != null ? (
+                                <>
+                                  <span className="font-medium text-slate-600">Net Profit </span>
+                                  <span
+                                    className={`font-semibold ${
+                                      netVal >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                                    }`}
+                                  >
+                                    {netVal >= 0 ? '+' : ''}
+                                    {formatINR(netVal)}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="font-semibold text-slate-400">—</span>
+                              )}
                             </span>
                           ) : tabStatus === 'CLOSED' ? (
-                            (app.sharesAllotted || 0) > 0 ? (
-                              <span
-                                className={`font-semibold text-xs ${
-                                  netVal != null
-                                    ? netVal >= 0
-                                      ? 'text-emerald-700'
-                                      : 'text-rose-600'
-                                    : 'text-slate-400'
-                                }`}
-                              >
-                                {netVal != null
-                                  ? `Net Profit ${netVal >= 0 ? '+' : ''}${formatINR(netVal)}`
-                                  : '—'}
-                              </span>
-                            ) : (
-                              <span className="text-[11px] font-semibold text-rose-600">
-                                Not Alloted
-                              </span>
-                            )
+                            <span className="text-[11px] font-semibold text-rose-600">
+                              Not Alloted
+                            </span>
                           ) : showAllottedShares ? (
                             isChecking ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0e4b3e]">
@@ -1142,9 +1149,37 @@ export const ApplicationsPage: React.FC = () => {
                                 Check Allotment
                               </button>
                             ) : effectiveStatus === 'ALLOTTED' || allottedCount > 0 ? (
-                              <span className="font-semibold text-emerald-700">
-                                {allottedCount} Shares Alloted
-                              </span>
+                              tabStatus === 'LISTED' ? (
+                                ENABLE_IPO_PREMIUM_DATA ? (
+                                  isCmpLoading ? (
+                                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                                      <span>Gross Profit</span>
+                                      <Loader2 className="w-2.5 h-2.5 animate-spin text-slate-400" />
+                                    </span>
+                                  ) : listedGrossProfit != null ? (
+                                    <span className="text-[11px]">
+                                      <span className="font-medium text-slate-600">Gross Profit </span>
+                                      <span
+                                        className={`font-semibold ${
+                                          listedGrossProfit.amount >= 0
+                                            ? 'text-emerald-700'
+                                            : 'text-rose-600'
+                                        }`}
+                                      >
+                                        {listedGrossProfit.amount >= 0 ? '+' : ''}
+                                        {formatINR(listedGrossProfit.amount)}
+                                        {listedGrossProfit.percentage != null
+                                          ? ` (${listedGrossProfit.percentage >= 0 ? '+' : ''}${listedGrossProfit.percentage}%)`
+                                          : ''}
+                                      </span>
+                                    </span>
+                                  ) : null
+                                ) : null
+                              ) : (
+                                <span className="font-semibold text-emerald-700">
+                                  {allottedCount} Shares Alloted
+                                </span>
+                              )
                             ) : isRegistrarMissing ? (
                               <button
                                 type="button"
@@ -1374,6 +1409,16 @@ export const ApplicationsPage: React.FC = () => {
                               }
 
                               if (effectiveStatus === 'ALLOTTED' || allottedCount > 0) {
+                                const isRowCmpLoading = Boolean(
+                                  app.ipo?.id && cmpLoadingIds[app.ipo.id],
+                                );
+                                const rowListedGrossProfit = computeListedGrossProfit(
+                                  tabStatus,
+                                  app,
+                                  allottedCount,
+                                  sharePrice,
+                                );
+
                                 return (
                                   <div className="flex items-center gap-2">
                                     <div>
@@ -1384,6 +1429,33 @@ export const ApplicationsPage: React.FC = () => {
                                         <div className="text-[11px] text-emerald-700 font-medium">
                                           {formatINR(app.allottedAmount)}
                                         </div>
+                                      )}
+                                      {tabStatus === 'LISTED' && ENABLE_IPO_PREMIUM_DATA && (
+                                        isRowCmpLoading ? (
+                                          <div className="inline-flex items-center gap-1 text-[11px] text-slate-500 mt-0.5">
+                                            <span>Gross Profit</span>
+                                            <Loader2 className="w-2.5 h-2.5 animate-spin text-slate-400" />
+                                          </div>
+                                        ) : rowListedGrossProfit != null ? (
+                                          <div className="text-[11px] mt-0.5">
+                                            <span className="font-medium text-slate-600">
+                                              Gross Profit:{' '}
+                                            </span>
+                                            <span
+                                              className={`font-semibold ${
+                                                rowListedGrossProfit.amount >= 0
+                                                  ? 'text-emerald-700'
+                                                  : 'text-rose-600'
+                                              }`}
+                                            >
+                                              {rowListedGrossProfit.amount >= 0 ? '+' : ''}
+                                              {formatINR(rowListedGrossProfit.amount)}
+                                              {rowListedGrossProfit.percentage != null
+                                                ? ` (${rowListedGrossProfit.percentage >= 0 ? '+' : ''}${rowListedGrossProfit.percentage}%)`
+                                                : ''}
+                                            </span>
+                                          </div>
+                                        ) : null
                                       )}
                                     </div>
                                     {canRecheckRow && (
