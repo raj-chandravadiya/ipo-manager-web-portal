@@ -598,7 +598,7 @@ export const IposPage: React.FC = () => {
             value={statusFilter}
             onChange={handleStatusChange}
             containerRef={menuContainerRef}
-            className="min-h-[calc(100dvh-13rem)] md:min-h-0"
+            className="min-h-[calc(100dvh-16.5rem)] md:min-h-0"
             renderPane={(tabStatus, { isActive }) => {
               const tabEntry = iposByStatus[tabStatus];
               const hasFreshSig = tabEntry?.filterSig === currentFilterSig;
@@ -611,7 +611,8 @@ export const IposPage: React.FC = () => {
               const endIdx = Math.min(activePage * limit, total);
 
               return (
-                <div className="space-y-4 md:space-y-5">
+                <div className="min-h-[calc(100dvh-16.5rem)] md:min-h-0 flex flex-col justify-between gap-4">
+                  <div className="space-y-4 md:space-y-5">
 
           {/* Mobile Card List (Single-Column Full Width) */}
           <div className="md:hidden space-y-3">
@@ -1229,11 +1230,12 @@ export const IposPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+                  </div>
 
-          {/* Pagination Bar with Page Size Selection */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 pt-2 border-t border-slate-100">
+          {/* Pagination Bar with Page Size Selection (pinned at bottom on mobile even when empty) */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 text-xs text-slate-500 pt-3 border-t border-slate-100 mt-auto">
             {/* Showing Count + Page Size Dropdown */}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
               <span>
                 Showing {startIdx}–{endIdx} of {total} issues
               </span>

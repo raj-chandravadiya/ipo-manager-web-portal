@@ -77,6 +77,7 @@ export const ApplicationsPage: React.FC = () => {
       {
         items: Application[];
         total: number;
+        totalPages: number;
         loaded: boolean;
         loading: boolean;
         filterSig: string;
@@ -89,6 +90,8 @@ export const ApplicationsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [ipoFilter, setIpoFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
+  const [page, setPage] = useState<number>(1);
+  const [limit, setLimit] = useState<number>(20);
   const [showMobileSearch, setShowMobileSearch] = useState(false);
 
   useEffect(() => {
@@ -260,12 +263,13 @@ export const ApplicationsPage: React.FC = () => {
     }
   }, []);
 
-  const ipoFilterRef = useRef(ipoFilter);
-  ipoFilterRef.current = ipoFilter;
+  const currentFilterSig = `${ipoFilter}|${limit}`;
+  const filterSigRef = useRef(currentFilterSig);
+  filterSigRef.current = currentFilterSig;
 
   const fetchApplicationsByStatus = useCallback(
-    async (status: string, ipoId?: string, isPrefetch = false) => {
-      const requestSig = ipoId || 'ALL';
+    async (status: string, targetPage = 1, ipoId?: string, isPrefetch = false) => {
+      const requestSig = `${ipoId || 'ALL'}|${limit}`;
       const existing = appsByStatusRef.current[status];
 
       if (isPrefetch && existing?.loaded && existing.filterSig === requestSig) {
@@ -286,6 +290,7 @@ export const ApplicationsPage: React.FC = () => {
           [status]: {
             items: keepOld ? cur.items : [],
             total: keepOld ? cur.total : 0,
+            totalPages: keepOld ? cur.totalPages : 1,
             loaded: Boolean(keepOld),
             loading: !keepOld || !isPrefetch,
             filterSig: requestSig,
@@ -296,21 +301,25 @@ export const ApplicationsPage: React.FC = () => {
       try {
         const params: ApplicationQueryParams = {
           status,
-          limit: 100,
+          page: targetPage,
+          limit,
         };
         if (ipoId && ipoId !== 'ALL') {
           params.ipoId = Number(ipoId);
         }
         const res = await applicationApi.getApplications(params);
-        if (ipoFilterRef.current !== requestSig) return;
+        if (filterSigRef.current !== requestSig) return;
 
         if (res && res.success && res.data?.applications) {
           const items = res.data.applications;
+          const total = res.data.total ?? items.length;
+          const totalPages = res.data.totalPages ?? Math.max(1, Math.ceil(total / limit));
           setAppsByStatus((prev) => ({
             ...prev,
             [status]: {
               items,
-              total: res.data.total ?? items.length,
+              total,
+              totalPages,
               loaded: true,
               loading: false,
               filterSig: requestSig,
@@ -325,6 +334,7 @@ export const ApplicationsPage: React.FC = () => {
             [status]: {
               items: [],
               total: 0,
+              totalPages: 1,
               loaded: true,
               loading: false,
               filterSig: requestSig,
@@ -339,6 +349,7 @@ export const ApplicationsPage: React.FC = () => {
             [status]: {
               items: [],
               total: 0,
+              totalPages: 1,
               loaded: true,
               loading: false,
               filterSig: requestSig,
@@ -346,7 +357,7 @@ export const ApplicationsPage: React.FC = () => {
           }));
         }
       } finally {
-        if (ipoFilterRef.current === requestSig) {
+        if (filterSigRef.current === requestSig) {
           setAppsByStatus((prev) => {
             const cur = prev[status];
             if (!cur) return prev;
@@ -361,7 +372,7 @@ export const ApplicationsPage: React.FC = () => {
         }
       }
     },
-    [refreshStaleCmpForApps],
+    [limit, refreshStaleCmpForApps],
   );
 
   const handleCheckSingleAllotment = useCallback(
@@ -369,7 +380,7 @@ export const ApplicationsPage: React.FC = () => {
       const result = await checkSingleApplicationAllotment(app, force);
       if (result && (result.status === 'ALLOTTED' || result.status === 'NOT_ALLOTTED')) {
         void refreshApplications();
-        void fetchApplicationsByStatus(statusFilter, ipoFilter);
+        void fetchApplicationsByStatus(statusFilter, page, ipoFilter);
         if (app.ipo?.status?.code === 'LISTED') {
           setToast({
             isOpen: true,
@@ -386,21 +397,21 @@ export const ApplicationsPage: React.FC = () => {
         }
       }
     },
-    [checkSingleApplicationAllotment, refreshApplications, fetchApplicationsByStatus, statusFilter, ipoFilter],
+    [checkSingleApplicationAllotment, refreshApplications, fetchApplicationsByStatus, statusFilter, page, ipoFilter],
   );
 
   // Fetch active tab and silently pre-warm immediate neighbor tabs so parallel swiping is instant
   useEffect(() => {
-    void fetchApplicationsByStatus(statusFilter, ipoFilter, false);
+    void fetchApplicationsByStatus(statusFilter, page, ipoFilter, false);
 
     const activeIdx = APPLICATION_STATUS_TABS.findIndex((t) => t.value === statusFilter);
     if (activeIdx !== -1) {
       const prevTab = APPLICATION_STATUS_TABS[activeIdx - 1];
       const nextTab = APPLICATION_STATUS_TABS[activeIdx + 1];
-      if (prevTab) void fetchApplicationsByStatus(prevTab.value, ipoFilter, true);
-      if (nextTab) void fetchApplicationsByStatus(nextTab.value, ipoFilter, true);
+      if (prevTab) void fetchApplicationsByStatus(prevTab.value, 1, ipoFilter, true);
+      if (nextTab) void fetchApplicationsByStatus(nextTab.value, 1, ipoFilter, true);
     }
-  }, [statusFilter, ipoFilter, fetchApplicationsByStatus]);
+  }, [statusFilter, page, limit, ipoFilter, fetchApplicationsByStatus]);
 
   // Three-dots dropdown menu state
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
@@ -423,6 +434,7 @@ export const ApplicationsPage: React.FC = () => {
   const handleStatusChange = (nextStatus: string) => {
     if (nextStatus === statusFilter) return;
     setStatusFilter(nextStatus);
+    setPage(1);
     setSearchParams(nextStatus === 'PENDING' ? {} : { status: nextStatus }, { replace: true });
     setActiveMenuId(null);
   };
@@ -431,25 +443,29 @@ export const ApplicationsPage: React.FC = () => {
   const handleResetFilters = () => {
     setSearchQuery('');
     setIpoFilter('ALL');
+    setPage(1);
+    setLimit(20);
     setShowMobileSearch(false);
     setActiveMenuId(null);
   };
 
   // Resolve cached/live records for any tab, falling back to preloaded context apps for neighbors
-  const getTabData = (tabStatus: string) => {
+  const getTabData = (tabStatus: string, targetPage = 1) => {
     const entry = appsByStatus[tabStatus];
-    const hasFreshEntry = entry && entry.filterSig === ipoFilter;
+    const hasFreshEntry = entry && entry.filterSig === currentFilterSig;
 
     let rawItems: Application[];
     let total: number;
+    let totalPages: number;
     let tabLoading: boolean;
 
     if (hasFreshEntry && entry.loaded) {
       rawItems = entry.items;
       total = entry.total;
+      totalPages = entry.totalPages || 1;
       tabLoading = false;
     } else if (contextApplications.length > 0 && (!hasFreshEntry || entry.loading)) {
-      rawItems = contextApplications.filter((app) => {
+      const matched = contextApplications.filter((app) => {
         const code = (app.status?.code || '').toUpperCase();
         const matchesStatus =
           tabStatus === 'ALLOTMENT'
@@ -461,11 +477,14 @@ export const ApplicationsPage: React.FC = () => {
         const matchesIpo = ipoFilter === 'ALL' || String(app.ipoId) === ipoFilter;
         return matchesStatus && matchesIpo;
       });
-      total = rawItems.length;
+      total = matched.length;
+      totalPages = Math.max(1, Math.ceil(total / limit));
+      rawItems = matched.slice((targetPage - 1) * limit, targetPage * limit);
       tabLoading = false;
     } else {
       rawItems = [];
       total = 0;
+      totalPages = 1;
       tabLoading = !hasFreshEntry || entry.loading;
     }
 
@@ -479,7 +498,7 @@ export const ApplicationsPage: React.FC = () => {
       return Boolean(matchIpo || matchHolder || matchRef || matchFunding);
     });
 
-    return { filteredApps: filtered, totalCount: total, loading: tabLoading };
+    return { filteredApps: filtered, totalCount: total, totalPages, loading: tabLoading };
   };
 
   const getTabColumnFlags = (tabStatus: string) => {
@@ -523,7 +542,7 @@ export const ApplicationsPage: React.FC = () => {
     };
   };
 
-  const activeTabData = getTabData(statusFilter);
+  const activeTabData = getTabData(statusFilter, page);
   const activeTabFlags = getTabColumnFlags(statusFilter);
   const recheckableAllotmentApps = activeTabFlags.canCheckAllotmentColumn
     ? [...activeTabData.filteredApps]
@@ -546,7 +565,7 @@ export const ApplicationsPage: React.FC = () => {
         checkedCount++;
       }
       void refreshApplications();
-      void fetchApplicationsByStatus(statusFilter, ipoFilter);
+      void fetchApplicationsByStatus(statusFilter, page, ipoFilter);
       setToast({
         isOpen: true,
         variant: 'success',
@@ -591,7 +610,10 @@ export const ApplicationsPage: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <Select
                   value={ipoFilter}
-                  onChange={(e) => setIpoFilter(e.target.value)}
+                  onChange={(e) => {
+                    setIpoFilter(e.target.value);
+                    setPage(1);
+                  }}
                   options={[
                     { value: 'ALL', label: 'All IPOs' },
                     ...ipos.map((i) => ({ value: i.id.toString(), label: i.companyName })),
@@ -673,7 +695,10 @@ export const ApplicationsPage: React.FC = () => {
               <Select
                 label="IPO"
                 value={ipoFilter}
-                onChange={(e) => setIpoFilter(e.target.value)}
+                onChange={(e) => {
+                  setIpoFilter(e.target.value);
+                  setPage(1);
+                }}
                 options={[
                   { value: 'ALL', label: 'All IPOs' },
                   ...ipos.map((i) => ({ value: i.id.toString(), label: i.companyName })),
@@ -705,9 +730,15 @@ export const ApplicationsPage: React.FC = () => {
             value={statusFilter}
             onChange={handleStatusChange}
             containerRef={menuContainerRef}
-            className="mt-2 min-h-[calc(100dvh-14rem)] md:min-h-0"
-            renderPane={(tabStatus) => {
-              const { filteredApps, totalCount, loading } = getTabData(tabStatus);
+            className="mt-2 min-h-[calc(100dvh-17rem)] md:min-h-0"
+            renderPane={(tabStatus, { isActive }) => {
+              const activePage = isActive ? page : 1;
+              const { filteredApps, totalCount, totalPages, loading } = getTabData(
+                tabStatus,
+                activePage,
+              );
+              const startIdx = totalCount === 0 ? 0 : (activePage - 1) * limit + 1;
+              const endIdx = Math.min(activePage * limit, totalCount);
               const {
                 showAllottedShares,
                 canCheckAllotmentColumn,
@@ -721,7 +752,8 @@ export const ApplicationsPage: React.FC = () => {
               } = getTabColumnFlags(tabStatus);
 
               return (
-                <div>
+                <div className="min-h-[calc(100dvh-17rem)] md:min-h-0 flex flex-col justify-between gap-4">
+                  <div className="space-y-4 md:space-y-5">
             {/* Mobile Card List (Single-Column Full Width, Fixed Height) */}
             <div className="md:hidden space-y-3">
               {loading ? (
@@ -1735,25 +1767,78 @@ export const ApplicationsPage: React.FC = () => {
               </tbody>
             </table>
             </div>
+                  </div>
 
-          {/* Pagination bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 pt-4">
-            <div>
-              Showing {filteredApps.length} of {totalCount} records
+          {/* Pagination Bar with Page Size Selection (pinned at bottom on mobile even when empty) */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 text-xs text-slate-500 pt-3 border-t border-slate-100 mt-auto">
+            {/* Showing Count + Page Size Dropdown */}
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
+              <span>
+                {searchQuery.trim()
+                  ? `Showing ${filteredApps.length} matching records`
+                  : `Showing ${startIdx}–${endIdx} of ${totalCount} records`}
+              </span>
+
+              {/* Page Size Selector */}
+              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
+                <span className="text-slate-500">Show:</span>
+                <select
+                  value={limit}
+                  onChange={(e) => {
+                    setLimit(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  aria-label="Records per page"
+                  className="h-7 px-2 text-xs font-semibold bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-700 cursor-pointer shadow-2xs"
+                >
+                  <option value={10}>10 per page</option>
+                  <option value={20}>20 per page</option>
+                  <option value={50}>50 per page</option>
+                  <option value={100}>100 per page</option>
+                </select>
+              </div>
             </div>
+
+            {/* Pagination Controls */}
             <div className="flex items-center gap-1.5">
               <button
-                disabled
-                className="px-3 py-1 rounded border border-slate-200 text-slate-400 cursor-not-allowed"
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={activePage <= 1 || loading}
+                className="px-3 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed transition-colors"
               >
                 Previous
               </button>
-              <span className="px-2.5 py-1 text-xs font-semibold bg-[#e8f5ee] text-[#0e4b3e] rounded border border-emerald-200">
-                1
-              </span>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - activePage) <= 1)
+                .map((p, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  const showEllipsis = prev && p - prev > 1;
+
+                  return (
+                    <React.Fragment key={p}>
+                      {showEllipsis && <span className="px-1 text-slate-400">...</span>}
+                      <button
+                        type="button"
+                        onClick={() => setPage(p)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded border transition-colors ${
+                          activePage === p
+                            ? 'bg-[#e8f5ee] text-[#0e4b3e] border-emerald-300 font-bold'
+                            : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+
               <button
-                disabled
-                className="px-3 py-1 rounded border border-slate-200 text-slate-400 cursor-not-allowed"
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={activePage >= totalPages || loading}
+                className="px-3 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed transition-colors"
               >
                 Next
               </button>
@@ -1791,7 +1876,7 @@ export const ApplicationsPage: React.FC = () => {
         }}
         onAllotmentUpdated={() => {
           void refreshApplications();
-          void fetchApplicationsByStatus(statusFilter, ipoFilter);
+          void fetchApplicationsByStatus(statusFilter, page, ipoFilter);
         }}
       />
 
@@ -1817,7 +1902,7 @@ export const ApplicationsPage: React.FC = () => {
             title: 'Application Deleted',
             message: 'Application and all related records have been permanently deleted.',
           });
-          fetchApplicationsByStatus(statusFilter, ipoFilter);
+          fetchApplicationsByStatus(statusFilter, page, ipoFilter);
           refreshApplications();
           refreshDematAccounts();
           refreshFundingSources();
@@ -1836,7 +1921,7 @@ export const ApplicationsPage: React.FC = () => {
             title: 'Application Settled',
             message: 'Sale price recorded and application marked as Settled.',
           });
-          fetchApplicationsByStatus(statusFilter, ipoFilter);
+          fetchApplicationsByStatus(statusFilter, page, ipoFilter);
           refreshApplications();
         }}
       />
@@ -1853,7 +1938,7 @@ export const ApplicationsPage: React.FC = () => {
             title: 'Application Closed',
             message: 'Application has been successfully closed and marked as archived.',
           });
-          fetchApplicationsByStatus(statusFilter, ipoFilter);
+          fetchApplicationsByStatus(statusFilter, page, ipoFilter);
           refreshApplications();
         }}
       />
@@ -1888,7 +1973,7 @@ export const ApplicationsPage: React.FC = () => {
                 ? '0 allotted shares saved and application moved to Closed.'
                 : 'Allotted shares saved successfully.',
           });
-          fetchApplicationsByStatus(statusFilter, ipoFilter);
+          fetchApplicationsByStatus(statusFilter, page, ipoFilter);
           refreshApplications();
         }}
       />
