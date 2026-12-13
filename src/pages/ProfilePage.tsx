@@ -273,14 +273,18 @@ export const ProfilePage: React.FC = () => {
       aria-checked={checked}
       aria-label={label}
       onClick={onToggle}
-      className={`relative inline-flex items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#0e4b3e]/30 cursor-pointer shrink-0 ${
-        compact ? 'w-11 h-6' : 'w-12 h-6'
-      } ${checked ? 'bg-[#0e4b3e]' : 'bg-slate-200'}`}
+      className={`relative inline-flex items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-[#0e4b3e]/30 cursor-pointer shrink-0 ${
+        compact ? 'w-10 h-5' : 'w-11 h-6'
+      } ${
+        checked
+          ? 'bg-[#0e4b3e] dark:bg-emerald-600 border-[#0e4b3e] dark:border-emerald-500'
+          : 'bg-slate-300 dark:bg-slate-600 border-slate-300 dark:border-slate-500'
+      }`}
     >
       <span
-        className={`inline-block rounded-full bg-white shadow-xs transition-transform ${
-          compact ? 'w-4 h-4' : 'w-4.5 h-4.5'
-        } ${checked ? 'translate-x-6' : 'translate-x-1'}`}
+        className={`inline-block rounded-full bg-[#ffffff] shadow-sm transition-transform ${
+          compact ? 'w-4 h-4' : 'w-5 h-5'
+        } ${checked ? 'translate-x-[21px]' : 'translate-x-[1px]'}`}
       />
     </button>
   );
