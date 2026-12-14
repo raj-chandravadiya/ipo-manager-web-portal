@@ -36,6 +36,10 @@ function applyThemeToDocument(theme: ThemeMode): void {
     root.classList.remove('dark');
   }
   root.style.colorScheme = theme;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', theme === 'dark' ? '#090e1a' : '#0e4b3e');
+  }
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
