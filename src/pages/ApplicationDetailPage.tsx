@@ -6,6 +6,7 @@ import { usePrivacy } from '@/context/PrivacyContext';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import CopyPanButton from '@/components/ui/CopyPanButton';
 import { formatINR } from '@/utils/formatters';
 
 export const ApplicationDetailPage: React.FC = () => {
@@ -203,11 +204,14 @@ export const ApplicationDetailPage: React.FC = () => {
                     {app.fundingSource.upiId || `••••${app.fundingSource.accountLastFour || '3318'}`}
                   </span>
                 </div>
-                <div className="flex justify-between py-1.5 border-b border-slate-100">
+                <div className="flex justify-between items-center py-1.5 border-b border-slate-100">
                   <span className="text-slate-500">PAN</span>
-                  <span className="font-mono text-slate-900">
-                    {formatPan(app.dematAccount.panNumber, 'Not stored')}
-                  </span>
+                  <CopyPanButton
+                    rawPan={app.panNumber || app.dematAccount?.panNumber}
+                    displayPan={formatPan(app.panNumber || app.dematAccount?.panNumber, 'Not stored')}
+                    showCopiedLabel
+                    className="text-slate-900 font-medium"
+                  />
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
                   <span className="text-slate-500">Category</span>

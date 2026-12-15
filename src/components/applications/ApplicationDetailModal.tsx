@@ -14,8 +14,6 @@ import {
   RefreshCw,
   AlertCircle,
   SearchCheck,
-  Copy,
-  Check,
   ExternalLink,
 } from 'lucide-react';
 import { allotmentApi, applicationApi, ipoApi, type AllotmentCheckResult, type ApiError } from '@/services/api';
@@ -24,6 +22,7 @@ import type { Application } from '@/types';
 import { formatINR, formatDate } from '@/utils/formatters';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
+import CopyPanButton from '@/components/ui/CopyPanButton';
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton';
 
 interface ApplicationDetailModalProps {
@@ -50,7 +49,6 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   const [checkingAllotment, setCheckingAllotment] = useState(false);
   const [allotmentError, setAllotmentError] = useState<string | null>(null);
   const [showManualModal, setShowManualModal] = useState(false);
-  const [panCopied, setPanCopied] = useState(false);
 
   const [cmpLoading, setCmpLoading] = useState(false);
   const [liveCmp, setLiveCmp] = useState<{
@@ -198,9 +196,6 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   const savedCheck = app.allotmentCheck ?? null;
   const effectiveCheckStatus = localAllotmentResult?.status ?? savedCheck?.status ?? null;
   const hasAllotmentRecord = Boolean(localAllotmentResult || savedCheck);
-  const isThirdParty =
-    app.applicationType?.code === 'THIRD_PARTY' ||
-    app.dematAccount?.holderType?.code === 'THIRD_PARTY';
   const allotmentApplicantName =
     (localAllotmentResult?.applicantName ?? savedCheck?.applicantName ?? '').trim() || null;
   const isIpoAllotmentDeclared = Boolean(
@@ -667,7 +662,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                     <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
                       {app.dematAccount?.holderName || '—'}
                     </div>
-                    {isThirdParty && isIpoAllotmentDeclared && allotmentApplicantName && (
+                    {isIpoAllotmentDeclared && allotmentApplicantName && (
                       <div className="text-[11px] font-semibold text-[#0e4b3e] truncate mt-0.5">
                         Applicant: {allotmentApplicantName}
                       </div>
@@ -675,32 +670,12 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 flex-wrap">
                       <span>{app.dematAccount?.holderType?.displayName || 'Self'}</span>
                       {rawAccountPan && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(rawAccountPan);
-                              setPanCopied(true);
-                              setTimeout(() => setPanCopied(false), 1500);
-                            } catch {
-                              // ignore clipboard error
-                            }
-                          }}
-                          title={panCopied ? 'Copied!' : `Copy PAN ${rawAccountPan}`}
-                          aria-label={panCopied ? 'PAN copied' : 'Copy PAN'}
-                          className={`inline-flex items-center gap-1 font-mono font-semibold transition-colors cursor-pointer ${
-                            panCopied
-                              ? 'text-emerald-700'
-                              : 'text-slate-700 hover:text-[#0e4b3e]'
-                          }`}
-                        >
-                          <span>· {formatPan(rawAccountPan)}</span>
-                          {panCopied ? (
-                            <Check className="w-3 h-3 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3 h-3 text-slate-400" />
-                          )}
-                        </button>
+                        <CopyPanButton
+                          rawPan={rawAccountPan}
+                          displayPan={formatPan(rawAccountPan)}
+                          prefix="· "
+                          showCopiedLabel
+                        />
                       )}
                     </div>
                   </div>

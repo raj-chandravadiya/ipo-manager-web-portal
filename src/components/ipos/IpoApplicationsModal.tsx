@@ -21,6 +21,7 @@ import type { Application, IPO } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
+import CopyPanButton from '@/components/ui/CopyPanButton';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { formatINR } from '@/utils/formatters';
 import {
@@ -352,10 +353,10 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                 )}
 
                 {orderedApplications.map((app) => {
-                  const displayPan = formatPan(
-                    app.panNumber || app.dematAccount?.panNumber,
-                    '—',
-                  ).toUpperCase();
+                  const rawPan = (app.panNumber || app.dematAccount?.panNumber || '')
+                    .trim()
+                    .toUpperCase();
+                  const displayPan = formatPan(rawPan, '—').toUpperCase();
                   const hasSold = app.salePrice != null && app.salePrice > 0;
                   const isChecking = Boolean(checkingIds[app.id]);
                   const liveResult = checkResults[app.id];
@@ -389,18 +390,24 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                     isIpoAllotmentEligible: isAllotmentCheckEligible,
                   });
 
+                  const cardClasses =
+                    ipo.status?.code === 'ALLOTTED'
+                      ? getAllotmentCardClasses(cardBucket)
+                      : 'bg-white border-slate-200';
+
                   return (
                     <div
                       key={app.id}
-                      className={`rounded-xl border ${getAllotmentCardClasses(cardBucket)} p-3.5 space-y-2.5 shadow-2xs transition-colors`}
+                      className={`rounded-xl border ${cardClasses} p-3.5 space-y-2.5 shadow-2xs transition-colors`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-sm font-semibold text-slate-900 truncate">
                             {app.dematAccount?.holderName || 'Demat Account'}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-500 mt-0.5 truncate">
-                            {displayPan} · {app.category?.displayName || app.category?.code || 'Retail'}
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 mt-0.5 flex-wrap">
+                            <CopyPanButton rawPan={rawPan} displayPan={displayPan} className="px-0 py-0 text-[11px] font-medium" />
+                            <span>· {app.category?.displayName || app.category?.code || 'Retail'}</span>
                           </div>
                         </div>
                         <Badge variant={getStatusBadgeVariant(app.status?.code)} size="sm">
@@ -538,10 +545,10 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {orderedApplications.map((app) => {
-                    const displayPan = formatPan(
-                      app.panNumber || app.dematAccount?.panNumber,
-                      '—',
-                    ).toUpperCase();
+                    const rawPan = (app.panNumber || app.dematAccount?.panNumber || '')
+                      .trim()
+                      .toUpperCase();
+                    const displayPan = formatPan(rawPan, '—').toUpperCase();
                     const hasSold = app.salePrice != null && app.salePrice > 0;
                     const isChecking = Boolean(checkingIds[app.id]);
                     const liveResult = checkResults[app.id];
@@ -575,8 +582,13 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                       isIpoAllotmentEligible: isAllotmentCheckEligible,
                     });
 
+                    const rowClasses =
+                      ipo.status?.code === 'ALLOTTED'
+                        ? getAllotmentTableRowClasses(rowBucket)
+                        : 'hover:bg-slate-50/60';
+
                     return (
-                      <tr key={app.id} className={`${getAllotmentTableRowClasses(rowBucket)} transition-colors`}>
+                      <tr key={app.id} className={`${rowClasses} transition-colors`}>
                         <td className="py-3.5 px-4">
                           <div className="font-semibold text-slate-900">
                             {app.dematAccount?.holderName || 'Demat Account'}
@@ -588,7 +600,7 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                           )}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-slate-700 font-medium whitespace-nowrap">
-                          {displayPan}
+                          <CopyPanButton rawPan={rawPan} displayPan={displayPan} showCopiedLabel />
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="font-medium text-slate-800">

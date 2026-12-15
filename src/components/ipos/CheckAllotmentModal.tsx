@@ -18,6 +18,7 @@ import type { Application, IPO } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
+import CopyPanButton from '@/components/ui/CopyPanButton';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { formatINR } from '@/utils/formatters';
 import {
@@ -335,10 +336,10 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                 </div>
 
                 {orderedApplications.map((app) => {
-                  const displayPan = formatPan(
-                    app.panNumber || app.dematAccount?.panNumber,
-                    '—',
-                  ).toUpperCase();
+                  const rawPan = (app.panNumber || app.dematAccount?.panNumber || '')
+                    .trim()
+                    .toUpperCase();
+                  const displayPan = formatPan(rawPan, '—').toUpperCase();
                   const isChecking = Boolean(checkingIds[app.id]);
                   const checkResult = resultsByAppId[app.id];
                   const savedCheck = app.allotmentCheck ?? null;
@@ -379,9 +380,12 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                           <div className="text-sm font-semibold text-slate-900 truncate">
                             {app.dematAccount?.holderName || 'Demat Account'}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                            {displayPan} · {(app.sharesApplied || 0).toLocaleString('en-IN')}{' '}
-                            {app.sharesApplied === 1 ? 'share' : 'shares'}
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 mt-0.5 flex-wrap">
+                            <CopyPanButton rawPan={rawPan} displayPan={displayPan} className="px-0 py-0 text-[11px] font-medium" />
+                            <span>
+                              · {(app.sharesApplied || 0).toLocaleString('en-IN')}{' '}
+                              {app.sharesApplied === 1 ? 'share' : 'shares'}
+                            </span>
                           </div>
                         </div>
                         {app.category?.displayName && (
@@ -537,10 +541,10 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {orderedApplications.map((app) => {
-                    const displayPan = formatPan(
-                      app.panNumber || app.dematAccount?.panNumber,
-                      '—',
-                    ).toUpperCase();
+                    const rawPan = (app.panNumber || app.dematAccount?.panNumber || '')
+                      .trim()
+                      .toUpperCase();
+                    const displayPan = formatPan(rawPan, '—').toUpperCase();
                     const isChecking = Boolean(checkingIds[app.id]);
                     const checkResult = resultsByAppId[app.id];
                     const savedCheck = app.allotmentCheck ?? null;
@@ -584,8 +588,8 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                             </div>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-700 font-medium">
-                          {displayPan}
+                        <td className="py-3.5 px-4 font-mono text-slate-700 font-medium whitespace-nowrap">
+                          <CopyPanButton rawPan={rawPan} displayPan={displayPan} showCopiedLabel />
                         </td>
                         <td className="py-3.5 px-4 font-semibold text-slate-800">
                           {(app.sharesApplied || 0).toLocaleString('en-IN')}{' '}

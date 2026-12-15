@@ -41,7 +41,7 @@ import { CloseApplicationModal } from '@/components/applications/CloseApplicatio
 import { DeleteApplicationModal } from '@/components/applications/DeleteApplicationModal';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton';
-import { formatINR, formatDate } from '@/utils/formatters';
+import { formatINR, formatDate, copyToClipboard } from '@/utils/formatters';
 import {
   resolveAllotmentBucket,
   getAllotmentSortRank,
@@ -79,14 +79,12 @@ export const ApplicationsPage: React.FC = () => {
   } = useData();
 
   const handleCopyPan = useCallback(async (appId: number, rawPan: string) => {
-    try {
-      await navigator.clipboard.writeText(rawPan);
+    const ok = await copyToClipboard(rawPan);
+    if (ok) {
       setCopiedPanId(appId);
       setTimeout(() => {
         setCopiedPanId((prev) => (prev === appId ? null : prev));
       }, 1500);
-    } catch {
-      // ignore clipboard errors cleanly
     }
   }, []);
 
@@ -955,16 +953,25 @@ export const ApplicationsPage: React.FC = () => {
                     isIpoAllotmentEligible: canCheckAllotmentColumn,
                   });
 
+                  const cardClasses =
+                    tabStatus === 'ALLOTMENT'
+                      ? getAllotmentCardClasses(cardBucket)
+                      : 'bg-white border-slate-200';
+
                   return (
                     <div
                       key={app.id}
-                      className={`relative w-full h-[126px] rounded-xl border ${getAllotmentCardClasses(cardBucket)} p-3.5 shadow-xs flex flex-col justify-between transition-colors`}
+                      onClick={() => setSelectedApp(app)}
+                      className={`relative w-full h-[126px] rounded-xl border ${cardClasses} p-3.5 shadow-xs flex flex-col justify-between transition-colors cursor-pointer`}
                     >
                       {/* Top row: Company Name + 3-dot Action Button (No status badge) */}
                       <div className="flex items-center justify-between gap-2">
                         <button
                           type="button"
-                          onClick={() => setSelectedApp(app)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedApp(app);
+                          }}
                           className="min-w-0 text-sm font-semibold text-slate-900 hover:text-[#0e4b3e] truncate text-left"
                         >
                           {app.ipo?.companyName || '—'}
@@ -980,7 +987,7 @@ export const ApplicationsPage: React.FC = () => {
                             className="w-7 h-7"
                           />
 
-                          <div className="relative">
+                          <div className="relative" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1238,7 +1245,10 @@ export const ApplicationsPage: React.FC = () => {
                             ) : rowError ? (
                               <button
                                 type="button"
-                                onClick={() => void handleCheckSingleAllotment(app, true)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleCheckSingleAllotment(app, true);
+                                }}
                                 disabled={isChecking || isBulkCheckingAllotment}
                                 className="px-2.5 py-1 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[11px] font-semibold text-rose-700 disabled:opacity-40 transition-colors"
                               >
@@ -1247,7 +1257,10 @@ export const ApplicationsPage: React.FC = () => {
                             ) : canCheckAllotmentColumn && !hasAllotmentRecord ? (
                               <button
                                 type="button"
-                                onClick={() => void handleCheckSingleAllotment(app)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleCheckSingleAllotment(app);
+                                }}
                                 disabled={isChecking || isBulkCheckingAllotment}
                                 className="px-2.5 py-1 rounded-md bg-[#0e4b3e] hover:bg-[#0b3b31] text-[11px] font-semibold text-white disabled:opacity-40 transition-colors"
                               >
@@ -1292,7 +1305,10 @@ export const ApplicationsPage: React.FC = () => {
                             ) : isRegistrarMissing ? (
                               <button
                                 type="button"
-                                onClick={() => setManualAllotmentApp(app)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setManualAllotmentApp(app);
+                                }}
                                 disabled={isChecking || isBulkCheckingAllotment}
                                 className="px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[11px] font-semibold text-amber-800 disabled:opacity-40 transition-colors"
                               >
@@ -1435,10 +1451,15 @@ export const ApplicationsPage: React.FC = () => {
                       isIpoAllotmentEligible: canCheckAllotmentColumn,
                     });
 
+                    const rowClasses =
+                      tabStatus === 'ALLOTMENT'
+                        ? getAllotmentTableRowClasses(rowBucket)
+                        : 'hover:bg-slate-50/60';
+
                     return (
                       <tr
                         key={app.id}
-                        className={`${getAllotmentTableRowClasses(rowBucket)} transition-colors`}
+                        className={`${rowClasses} transition-colors`}
                       >
                         {/* 1. IPO & Reference */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
