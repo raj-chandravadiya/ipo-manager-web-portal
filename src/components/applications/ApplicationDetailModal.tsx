@@ -212,11 +212,15 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
 
   const isPartiallyAllotted = app.status?.code === 'PARTIALLY_ALLOTTED';
 
+  const isNotApplied =
+    isAllotmentStage &&
+    resolvedSharesAllotted === 0 &&
+    (effectiveCheckStatus === 'NOT_APPLIED' || effectiveCheckStatus === 'NOT_FOUND');
+
   const isRegistrarMissing =
     isAllotmentStage &&
     resolvedSharesAllotted === 0 &&
     (effectiveCheckStatus === 'NOT_AVAILABLE' ||
-      effectiveCheckStatus === 'NOT_FOUND' ||
       (effectiveCheckStatus === 'NOT_DECLARED' &&
         (app.ipo?.status?.code === 'ALLOTTED' || app.ipo?.status?.code === 'LISTED')));
 
@@ -228,6 +232,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     isAllotmentStage &&
     resolvedSharesAllotted === 0 &&
     !isNotAllotted &&
+    !isNotApplied &&
     !isRegistrarMissing &&
     (!hasAllotmentRecord || effectiveCheckStatus === 'NOT_DECLARED');
 
@@ -675,6 +680,13 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                         {formatINR(investedAmount)}
                       </div>
                     </>
+                  ) : isNotApplied ? (
+                    <>
+                      <div className="text-xs sm:text-sm font-bold text-slate-600 mt-0.5 truncate">
+                        Not Applied
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">No registrar record</div>
+                    </>
                   ) : isRegistrarMissing ? (
                     <>
                       <div className="text-xs sm:text-sm font-bold text-amber-700 mt-0.5 truncate">
@@ -836,6 +848,30 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                     </span>
                   </div>
                 </div>
+              </div>
+            ) : isNotApplied ? (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center shrink-0">
+                    <AlertCircle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-900">Not Applied</div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      No application record found for this PAN on the registrar portal.
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCheckAllotment(true)}
+                  disabled={checkingAllotment}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${checkingAllotment ? 'animate-spin' : ''}`} />
+                  <span>Recheck</span>
+                </button>
               </div>
             ) : isRegistrarMissing ? (
               <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 space-y-2.5">

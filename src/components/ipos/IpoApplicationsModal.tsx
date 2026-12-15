@@ -401,8 +401,10 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                           ) : checkResult ? (
                             checkResult.status === 'NOT_ALLOTTED' ? (
                               <span className="font-semibold text-rose-600">Not Alloted</span>
+                            ) : checkResult.status === 'NOT_APPLIED' ||
+                              checkResult.status === 'NOT_FOUND' ? (
+                              <span className="font-semibold text-slate-600">Not Applied</span>
                             ) : checkResult.status === 'NOT_AVAILABLE' ||
-                              checkResult.status === 'NOT_FOUND' ||
                               (checkResult.status === 'NOT_DECLARED' &&
                                 isAllotmentCheckEligible) ? (
                               <Button
@@ -620,8 +622,12 @@ export const IpoApplicationsModal: React.FC<IpoApplicationsModalProps> = ({
                                   <XCircle className="w-3 h-3 mr-1" />
                                   0 shares · Not Allotted
                                 </Badge>
+                              ) : checkResult.status === 'NOT_APPLIED' ||
+                                checkResult.status === 'NOT_FOUND' ? (
+                                <Badge variant="slate" size="sm">
+                                  Not Applied
+                                </Badge>
                               ) : checkResult.status === 'NOT_AVAILABLE' ||
-                                checkResult.status === 'NOT_FOUND' ||
                                 (checkResult.status === 'NOT_DECLARED' &&
                                   isAllotmentCheckEligible) ? (
                                 <Button

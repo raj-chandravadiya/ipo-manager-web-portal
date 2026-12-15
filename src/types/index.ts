@@ -136,7 +136,13 @@ export interface ApplicationAllotmentCheck {
   applicationNumber: string | null;
   sharesApplied: number;
   sharesAllotted: number;
-  status: 'ALLOTTED' | 'NOT_ALLOTTED' | 'NOT_AVAILABLE' | 'NOT_FOUND' | 'NOT_DECLARED';
+  status:
+    | 'ALLOTTED'
+    | 'NOT_ALLOTTED'
+    | 'NOT_AVAILABLE'
+    | 'NOT_APPLIED'
+    | 'NOT_FOUND'
+    | 'NOT_DECLARED';
   source: string;
   checkedAt: string | null;
 }

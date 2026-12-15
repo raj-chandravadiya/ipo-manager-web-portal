@@ -307,9 +307,10 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                     app.ipo?.status?.code === 'LISTED' ||
                     ipo.status?.code === 'ALLOTTED' ||
                     ipo.status?.code === 'LISTED';
+                  const isNotApplied =
+                    effectiveStatus === 'NOT_APPLIED' || effectiveStatus === 'NOT_FOUND';
                   const isRegistrarMissing =
                     effectiveStatus === 'NOT_AVAILABLE' ||
-                    effectiveStatus === 'NOT_FOUND' ||
                     (effectiveStatus === 'NOT_DECLARED' && isIpoAllotmentEligible);
 
                   return (
@@ -368,6 +369,21 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                               {allottedCount.toLocaleString('en-IN')} Shares Alloted
                               {app.allottedAmount > 0 ? ` · ${formatINR(app.allottedAmount)}` : ''}
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCheckRow(app, true)}
+                              disabled={isChecking || isBulkChecking}
+                              aria-label="Force recheck allotment"
+                              className="p-1.5 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e]"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} />
+                            </button>
+                          </div>
+                        ) : isNotApplied ? (
+                          <div className="flex items-center justify-between w-full gap-2">
+                            <Badge variant="slate" size="sm">
+                              Not Applied
+                            </Badge>
                             <button
                               type="button"
                               onClick={() => void handleCheckRow(app, true)}
@@ -488,9 +504,10 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                       app.ipo?.status?.code === 'LISTED' ||
                       ipo.status?.code === 'ALLOTTED' ||
                       ipo.status?.code === 'LISTED';
+                    const isNotApplied =
+                      effectiveStatus === 'NOT_APPLIED' || effectiveStatus === 'NOT_FOUND';
                     const isRegistrarMissing =
                       effectiveStatus === 'NOT_AVAILABLE' ||
-                      effectiveStatus === 'NOT_FOUND' ||
                       (effectiveStatus === 'NOT_DECLARED' && isIpoAllotmentEligible);
 
                     return (
@@ -551,6 +568,24 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                                   </div>
                                 )}
                               </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleCheckRow(app, true)}
+                                disabled={isChecking || isBulkChecking}
+                                title="Force recheck allotment"
+                                aria-label="Force recheck allotment"
+                                className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                />
+                              </button>
+                            </div>
+                          ) : isNotApplied ? (
+                            <div className="flex items-center gap-2">
+                              <Badge variant="slate" size="sm">
+                                Not Applied
+                              </Badge>
                               <button
                                 type="button"
                                 onClick={() => void handleCheckRow(app, true)}

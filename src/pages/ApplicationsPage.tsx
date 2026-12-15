@@ -828,9 +828,10 @@ export const ApplicationsPage: React.FC = () => {
                       : !canCheckAllotmentColumn
                         ? (app.sharesAllotted || 0)
                         : 0;
+                  const isNotApplied =
+                    effectiveStatus === 'NOT_APPLIED' || effectiveStatus === 'NOT_FOUND';
                   const isRegistrarMissing =
                     effectiveStatus === 'NOT_AVAILABLE' ||
-                    effectiveStatus === 'NOT_FOUND' ||
                     (effectiveStatus === 'NOT_DECLARED' &&
                       (app.ipo?.status?.code === 'ALLOTTED' ||
                         app.ipo?.status?.code === 'LISTED'));
@@ -1191,6 +1192,10 @@ export const ApplicationsPage: React.FC = () => {
                                   {allottedCount} Shares Alloted
                                 </span>
                               )
+                            ) : isNotApplied ? (
+                              <span className="text-[11px] font-semibold text-slate-600">
+                                Not Applied
+                              </span>
                             ) : isRegistrarMissing ? (
                               <button
                                 type="button"
@@ -1486,12 +1491,38 @@ export const ApplicationsPage: React.FC = () => {
                                 );
                               }
 
+                              const isNotApplied =
+                                effectiveStatus === 'NOT_APPLIED' ||
+                                effectiveStatus === 'NOT_FOUND';
                               const isRegistrarMissing =
                                 effectiveStatus === 'NOT_AVAILABLE' ||
-                                effectiveStatus === 'NOT_FOUND' ||
                                 (effectiveStatus === 'NOT_DECLARED' &&
                                   (app.ipo?.status?.code === 'ALLOTTED' ||
                                     app.ipo?.status?.code === 'LISTED'));
+
+                              if (isNotApplied) {
+                                return (
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                      Not Applied
+                                    </span>
+                                    {canRecheckRow && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleCheckSingleAllotment(app, true)}
+                                        disabled={isChecking || isBulkCheckingAllotment}
+                                        title="Force recheck allotment"
+                                        aria-label="Force recheck allotment"
+                                        className="p-1 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-[#0e4b3e] hover:border-emerald-300 hover:bg-emerald-50/70 disabled:opacity-40 transition-colors"
+                                      >
+                                        <RefreshCw
+                                          className={`w-3 h-3 ${isChecking ? 'animate-spin text-[#0e4b3e]' : ''}`}
+                                        />
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              }
 
                               if (isRegistrarMissing) {
                                 return (

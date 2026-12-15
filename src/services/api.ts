@@ -699,7 +699,14 @@ export interface AllotmentCheckResult {
   registrar: string | null;
   registrarUrl?: string | null;
   isAllotmentDeclared: boolean;
-  status: 'ALLOTTED' | 'NOT_ALLOTTED' | 'NOT_AVAILABLE' | 'NOT_DECLARED' | 'NOT_FOUND' | 'ERROR';
+  status:
+    | 'ALLOTTED'
+    | 'NOT_ALLOTTED'
+    | 'NOT_AVAILABLE'
+    | 'NOT_DECLARED'
+    | 'NOT_APPLIED'
+    | 'NOT_FOUND'
+    | 'ERROR';
   sharesApplied: number;
   sharesAllotted: number;
   applicantName?: string | null;
