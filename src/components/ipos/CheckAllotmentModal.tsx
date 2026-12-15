@@ -20,6 +20,12 @@ import { Badge } from '@/components/ui/Badge';
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { formatINR } from '@/utils/formatters';
+import {
+  resolveAllotmentBucket,
+  getAllotmentSortRank,
+  getAllotmentCardClasses,
+  getAllotmentTableRowClasses,
+} from '@/utils/allotment';
 
 interface CheckAllotmentModalProps {
   ipo: Pick<IPO, 'id' | 'companyName' | 'status' | 'registrar' | 'registrarUrl'> | null;
@@ -199,6 +205,50 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
     }
   };
 
+  const isDefaultAllotmentEligible =
+    ipo.status?.code === 'ALLOTTED' || ipo.status?.code === 'LISTED';
+
+  const orderedApplications = [...applications].sort((a, b) => {
+    const aRes = resultsByAppId[a.id];
+    const bRes = resultsByAppId[b.id];
+    const aStatus = aRes?.status ?? a.allotmentCheck?.status ?? null;
+    const bStatus = bRes?.status ?? b.allotmentCheck?.status ?? null;
+    const aShares =
+      aStatus === 'ALLOTTED'
+        ? (aRes?.sharesAllotted ?? a.allotmentCheck?.sharesAllotted ?? a.sharesAllotted ?? 0)
+        : 0;
+    const bShares =
+      bStatus === 'ALLOTTED'
+        ? (bRes?.sharesAllotted ?? b.allotmentCheck?.sharesAllotted ?? b.sharesAllotted ?? 0)
+        : 0;
+    const aEligible =
+      a.ipo?.status?.code === 'ALLOTTED' ||
+      a.ipo?.status?.code === 'LISTED' ||
+      isDefaultAllotmentEligible;
+    const bEligible =
+      b.ipo?.status?.code === 'ALLOTTED' ||
+      b.ipo?.status?.code === 'LISTED' ||
+      isDefaultAllotmentEligible;
+    return (
+      getAllotmentSortRank(
+        resolveAllotmentBucket({
+          effectiveStatus: aStatus,
+          sharesAllotted: aShares,
+          appStatusCode: a.status?.code,
+          isIpoAllotmentEligible: aEligible,
+        }),
+      ) -
+      getAllotmentSortRank(
+        resolveAllotmentBucket({
+          effectiveStatus: bStatus,
+          sharesAllotted: bShares,
+          appStatusCode: b.status?.code,
+          isIpoAllotmentEligible: bEligible,
+        }),
+      )
+    );
+  });
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-[2px] animate-in fade-in duration-150"
@@ -284,7 +334,7 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                   </button>
                 </div>
 
-                {applications.map((app) => {
+                {orderedApplications.map((app) => {
                   const displayPan = formatPan(
                     app.panNumber || app.dematAccount?.panNumber,
                     '—',
@@ -312,11 +362,17 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                   const isRegistrarMissing =
                     effectiveStatus === 'NOT_AVAILABLE' ||
                     (effectiveStatus === 'NOT_DECLARED' && isIpoAllotmentEligible);
+                  const cardBucket = resolveAllotmentBucket({
+                    effectiveStatus,
+                    sharesAllotted: allottedCount || app.sharesAllotted,
+                    appStatusCode: app.status?.code,
+                    isIpoAllotmentEligible,
+                  });
 
                   return (
                     <div
                       key={app.id}
-                      className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5 shadow-2xs"
+                      className={`rounded-xl border ${getAllotmentCardClasses(cardBucket)} p-3.5 space-y-2.5 shadow-2xs transition-colors`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -480,7 +536,7 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {applications.map((app) => {
+                  {orderedApplications.map((app) => {
                     const displayPan = formatPan(
                       app.panNumber || app.dematAccount?.panNumber,
                       '—',
@@ -509,9 +565,15 @@ export const CheckAllotmentModal: React.FC<CheckAllotmentModalProps> = ({
                     const isRegistrarMissing =
                       effectiveStatus === 'NOT_AVAILABLE' ||
                       (effectiveStatus === 'NOT_DECLARED' && isIpoAllotmentEligible);
+                    const rowBucket = resolveAllotmentBucket({
+                      effectiveStatus,
+                      sharesAllotted: allottedCount || app.sharesAllotted,
+                      appStatusCode: app.status?.code,
+                      isIpoAllotmentEligible,
+                    });
 
                     return (
-                      <tr key={app.id} className="hover:bg-slate-50/60 transition-colors">
+                      <tr key={app.id} className={`${getAllotmentTableRowClasses(rowBucket)} transition-colors`}>
                         <td className="py-3.5 px-4">
                           <div className="font-semibold text-slate-900">
                             {app.dematAccount?.holderName || 'Demat Account'}

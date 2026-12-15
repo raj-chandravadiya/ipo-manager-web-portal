@@ -11,6 +11,7 @@ interface WhatsAppButtonProps {
   tabStatus?: string;
   effectiveCheckStatus?: string | null;
   allottedCount?: number;
+  applicantName?: string | null;
   variant?: 'icon' | 'pill';
   className?: string;
 }
@@ -31,6 +32,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
   tabStatus,
   effectiveCheckStatus,
   allottedCount,
+  applicantName,
   variant = 'icon',
   className = '',
 }) => {
@@ -55,6 +57,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
     tabStatus,
     effectiveCheckStatus,
     allottedCount,
+    applicantName,
     senderMobileNumber: user?.mobileNumber,
   });
 

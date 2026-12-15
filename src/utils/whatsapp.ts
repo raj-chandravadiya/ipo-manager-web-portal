@@ -130,6 +130,7 @@ export interface WhatsAppMessageOptions {
   tabStatus?: string;
   effectiveCheckStatus?: string | null;
   allottedCount?: number;
+  applicantName?: string | null;
   senderMobileNumber?: string | null;
 }
 
@@ -139,6 +140,11 @@ export function buildApplicationWhatsAppMessage(
 ): string {
   const stage = resolveApplicationWhatsAppStage(app, options?.tabStatus);
   const holderName = app.dematAccount?.holderName || 'Investor';
+  const isThirdParty =
+    app.applicationType?.code === 'THIRD_PARTY' ||
+    app.dematAccount?.holderType?.code === 'THIRD_PARTY';
+  const applicantName = (options?.applicantName ?? app.allotmentCheck?.applicantName ?? '').trim() || null;
+  const panNumber = (app.panNumber || app.dematAccount?.panNumber || '').trim().toUpperCase() || null;
   const ipoName = app.ipo?.companyName || 'IPO';
   const symbolPart = app.ipo?.symbol ? ` (${app.ipo.symbol})` : '';
   const ipoTitle = `${ipoName}${symbolPart}`;
@@ -177,6 +183,7 @@ export function buildApplicationWhatsAppMessage(
         `IPO application for *${ipoTitle}* has been applied.`,
         '',
         '*Application Details:*',
+        ...(panNumber ? [`• PAN: ${panNumber}`] : []),
         `• Category: ${category}`,
         `• Applied: ${lotsLabel} (${app.sharesApplied} shares)`,
         ...(sharePrice > 0 ? [`• Issue Price: ${formatINR(sharePrice)}`] : []),
@@ -200,9 +207,13 @@ export function buildApplicationWhatsAppMessage(
           '',
           `Hi *${holderName}*,`,
           '',
-          `Allotment result for *${ipoTitle}* is out.`,
+          isThirdParty && applicantName
+            ? `Allotment result for *${ipoTitle}* is out — IPO is allotted on *${applicantName}*.`
+            : `Allotment result for *${ipoTitle}* is out.`,
           '',
           '*Allotment Details:*',
+          ...(isThirdParty && applicantName ? [`• Applicant Name: ${applicantName}`] : []),
+          ...(panNumber ? [`• PAN: ${panNumber}`] : []),
           '• Status: ALLOTTED',
           `• Shares Allotted: ${sharesAllotted} shares`,
           `• Allotted Amount: ${allottedAmountStr}`,
@@ -222,6 +233,7 @@ export function buildApplicationWhatsAppMessage(
         `Allotment result for *${ipoTitle}* is out.`,
         '',
         '*Allotment Details:*',
+        ...(panNumber ? [`• PAN: ${panNumber}`] : []),
         '• Status: NOT ALLOTTED',
         '• Shares Allotted: 0 shares',
         '',
@@ -234,7 +246,10 @@ export function buildApplicationWhatsAppMessage(
       const lines: string[] = [
         `Hi *${holderName}*,`,
         '',
-        `Reminder: *${ipoTitle}* is listing Today!`,
+        isThirdParty && applicantName
+          ? `Reminder: *${ipoTitle}* (allotted on *${applicantName}*) is listing Today!`
+          : `Reminder: *${ipoTitle}* is listing Today!`,
+        ...(panNumber ? ['', `• PAN: ${panNumber}`] : []),
         '',
         '*Action Required:*',
         'Please complete your Demat eDIS / TPIN authentication before 10:00 AM (if DDPI is not enabled) so we can sell the allotted shares smoothly without delay.',
@@ -259,6 +274,7 @@ export function buildApplicationWhatsAppMessage(
         `Allotted shares for *${ipoTitle}* have been sold. Below are the final financial details:`,
         '',
         '*Financial Summary:*',
+        ...(panNumber ? [`• PAN: ${panNumber}`] : []),
         `• Applied Amount: ${appliedAmountStr}`,
         `• Allotted Capital (${sharesAllotted} shares): ${allottedAmountStr}`,
         ...(sellPrice > 0
@@ -293,7 +309,7 @@ export function buildApplicationWhatsAppMessage(
         return [
           `Hi *${holderName}*,`,
           '',
-          `I have received *${totalReceivableStr}* in my bank account for *${ipoTitle}*.`,
+          `I have received *${totalReceivableStr}* in my bank account for *${ipoTitle}*${panNumber ? ` (PAN: ${panNumber})` : ''}.`,
           '',
           'Thank you so much for sharing your application and cooperating with us!',
         ].join('\n');
@@ -302,7 +318,7 @@ export function buildApplicationWhatsAppMessage(
       return [
         `Hi *${holderName}*,`,
         '',
-        `Thank you so much for sharing your application with us for *${ipoTitle}*.`,
+        `Thank you so much for sharing your application with us for *${ipoTitle}*${panNumber ? ` (PAN: ${panNumber})` : ''}.`,
         '',
         'Looking forward to applying together in the upcoming IPOs!',
       ].join('\n');

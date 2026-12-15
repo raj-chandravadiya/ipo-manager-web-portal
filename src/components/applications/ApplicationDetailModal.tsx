@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   X,
   Info,
@@ -13,6 +14,9 @@ import {
   RefreshCw,
   AlertCircle,
   SearchCheck,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import { allotmentApi, applicationApi, ipoApi, type AllotmentCheckResult, type ApiError } from '@/services/api';
 import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
@@ -46,6 +50,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   const [checkingAllotment, setCheckingAllotment] = useState(false);
   const [allotmentError, setAllotmentError] = useState<string | null>(null);
   const [showManualModal, setShowManualModal] = useState(false);
+  const [panCopied, setPanCopied] = useState(false);
 
   const [cmpLoading, setCmpLoading] = useState(false);
   const [liveCmp, setLiveCmp] = useState<{
@@ -193,6 +198,27 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   const savedCheck = app.allotmentCheck ?? null;
   const effectiveCheckStatus = localAllotmentResult?.status ?? savedCheck?.status ?? null;
   const hasAllotmentRecord = Boolean(localAllotmentResult || savedCheck);
+  const isThirdParty =
+    app.applicationType?.code === 'THIRD_PARTY' ||
+    app.dematAccount?.holderType?.code === 'THIRD_PARTY';
+  const allotmentApplicantName =
+    (localAllotmentResult?.applicantName ?? savedCheck?.applicantName ?? '').trim() || null;
+  const isIpoAllotmentDeclared = Boolean(
+    app.ipo?.isAllotmentDeclared ||
+      app.ipo?.status?.code === 'ALLOTTED' ||
+      app.ipo?.status?.code === 'LISTED' ||
+      localAllotmentResult?.isAllotmentDeclared ||
+      hasAllotmentRecord,
+  );
+  const rawAccountPan = (
+    app.panNumber ||
+    localAllotmentResult?.pan ||
+    (savedCheck?.panNumber && savedCheck.panNumber !== 'PENDING' ? savedCheck.panNumber : '') ||
+    app.dematAccount?.panNumber ||
+    ''
+  )
+    .trim()
+    .toUpperCase();
 
   const resolvedSharesAllotted =
     effectiveCheckStatus === 'ALLOTTED'
@@ -567,6 +593,20 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                         </>
                       )}
                     </div>
+
+                    {(app.ipo?.id ?? app.ipoId) && (
+                      <Link
+                        to={`/ipos/${app.ipo?.id ?? app.ipoId}`}
+                        onClick={() => {
+                          setShowIpoInfo(false);
+                          onClose();
+                        }}
+                        className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-[#0e4b3e] hover:underline"
+                      >
+                        <span>View IPO Details</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    )}
                   </div>
                 )}
               </div>
@@ -620,16 +660,48 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                   <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#0e4b3e] border border-emerald-200/70 flex items-center justify-center shrink-0">
                     <User className="w-4 h-4" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                       Account Holder
                     </div>
                     <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
                       {app.dematAccount?.holderName || '—'}
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {app.dematAccount?.holderType?.displayName || 'Self'}
-                      {app.dematAccount?.panNumber ? ` · ${formatPan(app.dematAccount.panNumber)}` : ''}
+                    {isThirdParty && isIpoAllotmentDeclared && allotmentApplicantName && (
+                      <div className="text-[11px] font-semibold text-[#0e4b3e] truncate mt-0.5">
+                        Applicant: {allotmentApplicantName}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 flex-wrap">
+                      <span>{app.dematAccount?.holderType?.displayName || 'Self'}</span>
+                      {rawAccountPan && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(rawAccountPan);
+                              setPanCopied(true);
+                              setTimeout(() => setPanCopied(false), 1500);
+                            } catch {
+                              // ignore clipboard error
+                            }
+                          }}
+                          title={panCopied ? 'Copied!' : `Copy PAN ${rawAccountPan}`}
+                          aria-label={panCopied ? 'PAN copied' : 'Copy PAN'}
+                          className={`inline-flex items-center gap-1 font-mono font-semibold transition-colors cursor-pointer ${
+                            panCopied
+                              ? 'text-emerald-700'
+                              : 'text-slate-700 hover:text-[#0e4b3e]'
+                          }`}
+                        >
+                          <span>· {formatPan(rawAccountPan)}</span>
+                          {panCopied ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3 text-slate-400" />
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1065,6 +1137,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                 application={app}
                 effectiveCheckStatus={effectiveCheckStatus}
                 allottedCount={resolvedSharesAllotted}
+                applicantName={localAllotmentResult?.applicantName ?? savedCheck?.applicantName}
                 variant="pill"
                 className="w-full sm:w-auto"
               />

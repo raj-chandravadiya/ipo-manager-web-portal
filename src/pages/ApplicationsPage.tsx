@@ -13,8 +13,11 @@ import {
   Clock,
   CheckCircle2,
   Trash2,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import {
   applicationApi,
@@ -39,6 +42,12 @@ import { DeleteApplicationModal } from '@/components/applications/DeleteApplicat
 import { ManualAllotmentModal } from '@/components/applications/ManualAllotmentModal';
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton';
 import { formatINR, formatDate } from '@/utils/formatters';
+import {
+  resolveAllotmentBucket,
+  getAllotmentSortRank,
+  getAllotmentCardClasses,
+  getAllotmentTableRowClasses,
+} from '@/utils/allotment';
 
 const APPLICATION_STATUS_TABS: StatusTabOption[] = [
   { value: 'PENDING', label: 'Pending' },
@@ -59,6 +68,8 @@ const VALID_APPLICATION_STATUS_TABS = new Set([
 export const ApplicationsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { formatPan } = usePrivacy();
+  const [copiedPanId, setCopiedPanId] = useState<number | null>(null);
   const {
     ipos,
     applications: contextApplications,
@@ -66,6 +77,18 @@ export const ApplicationsPage: React.FC = () => {
     refreshDematAccounts,
     refreshFundingSources,
   } = useData();
+
+  const handleCopyPan = useCallback(async (appId: number, rawPan: string) => {
+    try {
+      await navigator.clipboard.writeText(rawPan);
+      setCopiedPanId(appId);
+      setTimeout(() => {
+        setCopiedPanId((prev) => (prev === appId ? null : prev));
+      }, 1500);
+    } catch {
+      // ignore clipboard errors cleanly
+    }
+  }, []);
 
   const initialStatusParam = (searchParams.get('status') || '').toUpperCase();
   const initialStatus = VALID_APPLICATION_STATUS_TABS.has(initialStatusParam)
@@ -496,10 +519,44 @@ export const ApplicationsPage: React.FC = () => {
       const matchHolder = app.dematAccount?.holderName?.toLowerCase().includes(q);
       const matchRef = app.referenceNumber?.toLowerCase().includes(q);
       const matchFunding = app.fundingSource?.displayLabel?.toLowerCase().includes(q);
-      return Boolean(matchIpo || matchHolder || matchRef || matchFunding);
+      const matchPan = (app.panNumber || app.dematAccount?.panNumber || '')
+        .toLowerCase()
+        .includes(q);
+      return Boolean(matchIpo || matchHolder || matchRef || matchFunding || matchPan);
     });
 
-    return { filteredApps: filtered, totalCount: total, totalPages, loading: tabLoading };
+    const sortedFiltered =
+      tabStatus === 'ALLOTMENT'
+        ? [...filtered].sort((a, b) => {
+            const aRes = allotmentResults[a.id];
+            const bRes = allotmentResults[b.id];
+            const aStatus = aRes?.status ?? a.allotmentCheck?.status ?? null;
+            const bStatus = bRes?.status ?? b.allotmentCheck?.status ?? null;
+            const aShares =
+              aStatus === 'ALLOTTED'
+                ? (aRes?.sharesAllotted ?? a.allotmentCheck?.sharesAllotted ?? a.sharesAllotted ?? 0)
+                : 0;
+            const bShares =
+              bStatus === 'ALLOTTED'
+                ? (bRes?.sharesAllotted ?? b.allotmentCheck?.sharesAllotted ?? b.sharesAllotted ?? 0)
+                : 0;
+            const aBucket = resolveAllotmentBucket({
+              effectiveStatus: aStatus,
+              sharesAllotted: aShares,
+              appStatusCode: a.status?.code,
+              isIpoAllotmentEligible: true,
+            });
+            const bBucket = resolveAllotmentBucket({
+              effectiveStatus: bStatus,
+              sharesAllotted: bShares,
+              appStatusCode: b.status?.code,
+              isIpoAllotmentEligible: true,
+            });
+            return getAllotmentSortRank(aBucket) - getAllotmentSortRank(bBucket);
+          })
+        : filtered;
+
+    return { filteredApps: sortedFiltered, totalCount: total, totalPages, loading: tabLoading };
   };
 
   const getTabColumnFlags = (tabStatus: string) => {
@@ -888,10 +945,20 @@ export const ApplicationsPage: React.FC = () => {
                     sharePrice,
                   );
 
+                  const rawPan = (app.panNumber || app.dematAccount?.panNumber || '')
+                    .trim()
+                    .toUpperCase();
+                  const cardBucket = resolveAllotmentBucket({
+                    effectiveStatus,
+                    sharesAllotted: allottedCount || app.sharesAllotted,
+                    appStatusCode: app.status?.code,
+                    isIpoAllotmentEligible: canCheckAllotmentColumn,
+                  });
+
                   return (
                     <div
                       key={app.id}
-                      className="relative w-full h-[126px] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs flex flex-col justify-between"
+                      className={`relative w-full h-[126px] rounded-xl border ${getAllotmentCardClasses(cardBucket)} p-3.5 shadow-xs flex flex-col justify-between transition-colors`}
                     >
                       {/* Top row: Company Name + 3-dot Action Button (No status badge) */}
                       <div className="flex items-center justify-between gap-2">
@@ -909,6 +976,7 @@ export const ApplicationsPage: React.FC = () => {
                             tabStatus={tabStatus}
                             effectiveCheckStatus={effectiveStatus}
                             allottedCount={allottedCount}
+                            applicantName={result?.applicantName ?? savedCheck?.applicantName}
                             className="w-7 h-7"
                           />
 
@@ -1039,13 +1107,38 @@ export const ApplicationsPage: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Row 2: Demat Holder & Funding Source */}
-                      <div className="text-xs text-slate-600 truncate">
-                        <span className="font-medium text-slate-800">
-                          {app.dematAccount?.holderName || '—'}
+                      {/* Row 2: Demat Holder & Funding Source + Copiable PAN */}
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                        <span className="min-w-0 truncate">
+                          <span className="font-medium text-slate-800">
+                            {app.dematAccount?.holderName || '—'}
+                          </span>
+                          {app.fundingSource?.displayLabel && (
+                            <span> · {app.fundingSource.displayLabel}</span>
+                          )}
                         </span>
-                        {app.fundingSource?.displayLabel && (
-                          <span> · {app.fundingSource.displayLabel}</span>
+                        {rawPan && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleCopyPan(app.id, rawPan);
+                            }}
+                            title={copiedPanId === app.id ? 'Copied!' : `Copy PAN ${rawPan}`}
+                            aria-label={copiedPanId === app.id ? 'PAN copied' : 'Copy PAN'}
+                            className={`inline-flex items-center gap-1 shrink-0 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                              copiedPanId === app.id
+                                ? 'text-emerald-700'
+                                : 'text-slate-700 hover:text-[#0e4b3e]'
+                            }`}
+                          >
+                            <span>{formatPan(rawPan)}</span>
+                            {copiedPanId === app.id ? (
+                              <Check className="w-3 h-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3 h-3 text-slate-400" />
+                            )}
+                          </button>
                         )}
                       </div>
 
@@ -1335,11 +1428,17 @@ export const ApplicationsPage: React.FC = () => {
                           ? (app.sharesAllotted || 0)
                           : 0;
                     const canRecheckRow = canCheckAllotmentColumn;
+                    const rowBucket = resolveAllotmentBucket({
+                      effectiveStatus,
+                      sharesAllotted: allottedCount || app.sharesAllotted,
+                      appStatusCode: app.status?.code,
+                      isIpoAllotmentEligible: canCheckAllotmentColumn,
+                    });
 
                     return (
                       <tr
                         key={app.id}
-                        className="hover:bg-slate-50/60 transition-colors"
+                        className={`${getAllotmentTableRowClasses(rowBucket)} transition-colors`}
                       >
                         {/* 1. IPO & Reference */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
@@ -1781,6 +1880,7 @@ export const ApplicationsPage: React.FC = () => {
                               tabStatus={tabStatus}
                               effectiveCheckStatus={effectiveStatus}
                               allottedCount={allottedCount}
+                              applicantName={result?.applicantName ?? savedCheck?.applicantName}
                               className="p-1.5"
                             />
                             <button
