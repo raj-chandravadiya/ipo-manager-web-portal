@@ -1,27 +1,30 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, Copy, Check, Loader2 } from 'lucide-react';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, ArrowRight, Copy, Check, Loader2, Pencil } from 'lucide-react';
 import { applicationApi, dematAccountApi, type DematAccountDetailData } from '@/services/api';
 import type { Application } from '@/types';
 import { useData } from '@/context/DataContext';
 import { usePrivacy } from '@/context/PrivacyContext';
+import { copyToClipboard } from '@/utils/formatters';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, getApplicationStatusVariant } from '@/components/ui/Badge';
-import { Alert } from '@/components/ui/Alert';
 import { Toast } from '@/components/ui/Toast';
 import { ApplicationDetailModal } from '@/components/applications/ApplicationDetailModal';
+import { EditDematAccountModal } from '@/components/demat/EditDematAccountModal';
+import { DeleteDematAccountModal } from '@/components/demat/DeleteDematAccountModal';
 
 export const DematAccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const { refreshDematAccounts } = useData();
   const { formatPan, formatMobile } = usePrivacy();
 
   // Account details loaded directly from Backend API (zero frontend calculations)
   const [account, setAccount] = useState<DematAccountDetailData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [showEditModal, setShowEditModal] = useState<boolean>(false);
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
   const [loadingAppId, setLoadingAppId] = useState<number | null>(null);
@@ -64,42 +67,43 @@ export const DematAccountDetailPage: React.FC = () => {
     loadAccount();
   }, [loadAccount]);
 
-  // Handle Account Deletion Confirmation
-  const handleConfirmDelete = async () => {
-    if (!account) return;
-    setIsDeleting(true);
-    try {
-      const res = await dematAccountApi.deleteDematAccount(account.id);
-      if (res && res.success) {
-        setToast({
-          isOpen: true,
-          variant: 'success',
-          title: 'Account deleted',
-          message: `${account.holderName}'s account has been successfully deleted.`,
-        });
-        await refreshDematAccounts();
-        setTimeout(() => {
-          navigate('/demat-accounts');
-        }, 1200);
-      } else {
-        setToast({
-          isOpen: true,
-          variant: 'error',
-          title: 'Cannot delete account',
-          message: res?.message || 'Failed to delete Demat account.',
-        });
-      }
-    } catch (err: any) {
-      setToast({
-        isOpen: true,
-        variant: 'error',
-        title: 'Action failed',
-        message: err.message || 'An unexpected error occurred while deleting the account.',
-      });
-    } finally {
-      setIsDeleting(false);
-      setShowDeleteModal(false);
+  useEffect(() => {
+    if (account && location.pathname.endsWith('/edit')) {
+      setShowEditModal(true);
     }
+  }, [account, location.pathname]);
+
+  const handleCloseEditModal = () => {
+    setShowEditModal(false);
+    if (location.pathname.endsWith('/edit') && id) {
+      navigate(`/demat-accounts/${id}`, { replace: true });
+    }
+  };
+
+  const handleEditSuccess = async () => {
+    if (!account) return;
+    setToast({
+      isOpen: true,
+      variant: 'success',
+      title: 'Account updated',
+      message: `Demat account details updated successfully.`,
+    });
+    await loadAccount();
+  };
+
+  const handleDeleteSuccess = (_deletedId: number, forceDeleted: boolean) => {
+    if (!account) return;
+    setToast({
+      isOpen: true,
+      variant: 'success',
+      title: forceDeleted ? 'Account force deleted' : 'Account deleted',
+      message: forceDeleted
+        ? `${account.holderName}'s account and all associated records were deleted.`
+        : `${account.holderName}'s account has been successfully deleted.`,
+    });
+    setTimeout(() => {
+      navigate('/demat-accounts');
+    }, 900);
   };
 
   const handleOpenApplication = async (applicationId: number) => {
@@ -232,8 +236,17 @@ export const DematAccountDetailPage: React.FC = () => {
             </p>
           </div>
 
-          {/* Top Right Back Button aligned with Title Row */}
-          <div className="shrink-0">
+          {/* Top Right Action Buttons aligned with Title Row */}
+          <div className="shrink-0 flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowEditModal(true)}
+              className="flex items-center gap-1.5 shadow-2xs font-semibold px-2.5 sm:px-3"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -262,10 +275,12 @@ export const DematAccountDetailPage: React.FC = () => {
             {account.panNumber && (
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(account.panNumber!);
-                  setPanCopied(true);
-                  setTimeout(() => setPanCopied(false), 1500);
+                onClick={async () => {
+                  const ok = await copyToClipboard(account.panNumber!);
+                  if (ok) {
+                    setPanCopied(true);
+                    setTimeout(() => setPanCopied(false), 1500);
+                  }
                 }}
                 aria-label="Copy PAN"
                 className={`p-1 rounded shrink-0 transition-colors ${
@@ -297,10 +312,12 @@ export const DematAccountDetailPage: React.FC = () => {
             {account.mobileNumber && (
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(account.mobileNumber!);
-                  setMobileCopied(true);
-                  setTimeout(() => setMobileCopied(false), 1500);
+                onClick={async () => {
+                  const ok = await copyToClipboard(account.mobileNumber!);
+                  if (ok) {
+                    setMobileCopied(true);
+                    setTimeout(() => setMobileCopied(false), 1500);
+                  }
                 }}
                 aria-label="Copy Mobile"
                 className={`p-1 rounded shrink-0 transition-colors ${
@@ -364,10 +381,12 @@ export const DematAccountDetailPage: React.FC = () => {
                     {account.panNumber && (
                       <button
                         type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(account.panNumber!);
-                          setPanCopied(true);
-                          setTimeout(() => setPanCopied(false), 1500);
+                        onClick={async () => {
+                          const ok = await copyToClipboard(account.panNumber!);
+                          if (ok) {
+                            setPanCopied(true);
+                            setTimeout(() => setPanCopied(false), 1500);
+                          }
                         }}
                         title={panCopied ? 'Copied!' : 'Copy PAN'}
                         aria-label="Copy PAN"
@@ -402,10 +421,12 @@ export const DematAccountDetailPage: React.FC = () => {
                     {account.mobileNumber && (
                       <button
                         type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(account.mobileNumber!);
-                          setMobileCopied(true);
-                          setTimeout(() => setMobileCopied(false), 1500);
+                        onClick={async () => {
+                          const ok = await copyToClipboard(account.mobileNumber!);
+                          if (ok) {
+                            setMobileCopied(true);
+                            setTimeout(() => setMobileCopied(false), 1500);
+                          }
                         }}
                         title={mobileCopied ? 'Copied!' : 'Copy Mobile'}
                         aria-label="Copy Mobile"
@@ -642,36 +663,36 @@ export const DematAccountDetailPage: React.FC = () => {
                   <div className="bg-amber-50 border border-amber-200 rounded-lg p-3.5 flex items-start gap-2.5 text-amber-950 text-xs">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
-                      <div className="font-semibold text-amber-900">Deletion blocked</div>
+                      <div className="font-semibold text-amber-900">Associated records found</div>
                       <div className="text-amber-800 leading-relaxed">
                         {account.deletionBlockedReason ||
-                          `This holder has ${account.activeApplicationsCount ?? 0} linked active applications. Linked holders cannot be deleted.`}
+                          `This holder has ${account.linkedApplicationsCount ?? 0} linked applications.`}
                       </div>
                     </div>
                   </div>
 
                   <Button
                     type="button"
-                    variant="secondary"
-                    disabled
-                    className="w-full bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-75"
+                    variant="danger"
+                    onClick={() => setShowDeleteModal(true)}
+                    className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold"
                   >
-                    Delete account
+                    Force delete account
                   </Button>
 
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Deleting identity data would break the ownership trail. Accounts with active linked applications cannot be removed.
+                    Force delete removes this account along with all its applications, allotment
+                    check records, and associated funding sources.
                   </p>
                 </>
               ) : (
                 <>
                   <p className="text-xs text-slate-600">
-                    This account has no linked applications. You can safely delete it.
+                    This account has no linked applications or funding sources. You can safely delete it.
                   </p>
                   <Button
                     type="button"
                     variant="danger"
-                    isLoading={isDeleting}
                     onClick={() => setShowDeleteModal(true)}
                     className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold"
                   >
@@ -684,55 +705,21 @@ export const DematAccountDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Delete Confirmation Modal (Yes / No) */}
-      {showDeleteModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
-          onClick={() => !isDeleting && setShowDeleteModal(false)}
-        >
-          <div
-            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto animate-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-slate-900">Delete Demat Account</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Are you sure you want to delete{' '}
-                  <span className="font-semibold text-slate-900">{account.holderName}</span>?
-                  This action cannot be undone.
-                </p>
-              </div>
-            </div>
+      {/* Edit Demat Account Modal */}
+      <EditDematAccountModal
+        account={account}
+        isOpen={showEditModal}
+        onClose={handleCloseEditModal}
+        onSuccess={handleEditSuccess}
+      />
 
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowDeleteModal(false)}
-                disabled={isDeleting}
-                className="w-full sm:w-auto"
-              >
-                No, Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                onClick={handleConfirmDelete}
-                isLoading={isDeleting}
-                className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white font-semibold"
-              >
-                Yes, Delete
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Delete / Force Delete Confirmation Modal */}
+      <DeleteDematAccountModal
+        account={account}
+        isOpen={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        onSuccess={handleDeleteSuccess}
+      />
 
       {/* Application Detail Modal */}
       <ApplicationDetailModal

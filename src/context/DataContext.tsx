@@ -38,9 +38,14 @@ interface DataContextType {
   }) => Promise<{ success: boolean; data?: DematAccount; error?: string }>;
   updateDematAccount: (
     id: number,
-    data: { holderName?: string; panNumber?: string | null; mobileNumber?: string | null }
-  ) => Promise<{ success: boolean; error?: string }>;
-  deleteDematAccount: (id: number) => Promise<{ success: boolean; error?: string }>;
+    data: {
+      holderTypeCode?: 'FAMILY_FRIEND' | 'THIRD_PARTY';
+      holderName?: string;
+      panNumber?: string | null;
+      mobileNumber?: string | null;
+    }
+  ) => Promise<{ success: boolean; data?: DematAccount; error?: string }>;
+  deleteDematAccount: (id: number, force?: boolean) => Promise<{ success: boolean; error?: string }>;
   addFundingSource: (data: {
     sourceTypeCode: 'EXISTING_INVESTOR' | 'OTHER_INVESTOR';
     dematAccountId?: number | null;
@@ -280,17 +285,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateDematAccount = async (
     id: number,
-    data: { holderName?: string; panNumber?: string | null; mobileNumber?: string | null }
+    data: {
+      holderTypeCode?: 'FAMILY_FRIEND' | 'THIRD_PARTY';
+      holderName?: string;
+      panNumber?: string | null;
+      mobileNumber?: string | null;
+    }
   ) => {
     try {
       const res = await dematAccountApi.updateDematAccount(id, {
+        holderTypeCode: data.holderTypeCode,
         holderName: data.holderName,
         panNumber: data.panNumber,
         mobileNumber: data.mobileNumber || undefined,
       });
       if (res && res.success) {
-        await refreshDematAccounts();
-        return { success: true };
+        await Promise.all([
+          refreshDematAccounts(),
+          refreshFundingSources(),
+          refreshApplications(),
+        ]);
+        return { success: true, data: res.data };
       }
       return { success: false, error: res?.message || 'Failed to update account' };
     } catch (err: any) {
@@ -301,11 +316,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const deleteDematAccount = async (id: number) => {
+  const deleteDematAccount = async (id: number, force = false) => {
     try {
-      const res = await dematAccountApi.deleteDematAccount(id);
+      const res = await dematAccountApi.deleteDematAccount(id, force);
       if (res && res.success) {
-        await refreshDematAccounts();
+        await Promise.all([
+          refreshDematAccounts(),
+          ...(force ? [refreshFundingSources(), refreshApplications()] : []),
+        ]);
         return { success: true };
       }
       return { success: false, error: res?.message || 'Failed to delete account' };

@@ -72,6 +72,7 @@ export const App: React.FC = () => {
                   <Route path="/demat-accounts" element={<DematAccountsPage />} />
                   <Route path="/demat-accounts/new" element={<AddDematAccountPage />} />
                   <Route path="/demat-accounts/:id" element={<DematAccountDetailPage />} />
+                  <Route path="/demat-accounts/:id/edit" element={<DematAccountDetailPage />} />
 
                   {/* Funding Sources */}
                   <Route path="/funding-sources" element={<FundingSourcesPage />} />

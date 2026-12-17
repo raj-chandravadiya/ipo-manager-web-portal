@@ -5,22 +5,24 @@ import {
   Search,
   MoreVertical,
   Eye,
+  Pencil,
   Trash2,
   Copy,
   Check,
-  AlertTriangle,
   X,
-  Loader2,
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { dematAccountApi } from '@/services/api';
+import { copyToClipboard } from '@/utils/formatters';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { Toast } from '@/components/ui/Toast';
+import { EditDematAccountModal } from '@/components/demat/EditDematAccountModal';
+import { DeleteDematAccountModal } from '@/components/demat/DeleteDematAccountModal';
 import type { DematAccount } from '@/types';
 
 interface CopyableValueProps {
@@ -44,12 +46,10 @@ const CopyableValue: React.FC<CopyableValueProps> = ({
 
   const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(value);
+    const ok = await copyToClipboard(value);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch (err) {
-      console.error('Failed to copy to clipboard', err);
     }
   };
 
@@ -79,7 +79,7 @@ const CopyableValue: React.FC<CopyableValueProps> = ({
 
 export const DematAccountsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { dematAccounts: fallbackAccounts, refreshDematAccounts } = useData();
+  const { dematAccounts: fallbackAccounts } = useData();
   const { formatPan, formatMobile } = usePrivacy();
 
   // Live Demat Accounts State
@@ -98,9 +98,9 @@ export const DematAccountsPage: React.FC = () => {
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Delete Confirmation Modal State
+  // Edit & Delete Modal State
+  const [accountToEdit, setAccountToEdit] = useState<DematAccount | null>(null);
   const [accountToDelete, setAccountToDelete] = useState<DematAccount | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // Toast Notifications
   const [toast, setToast] = useState<{
@@ -177,40 +177,26 @@ export const DematAccountsPage: React.FC = () => {
   const startIdx = total === 0 ? 0 : (page - 1) * limit + 1;
   const endIdx = Math.min(page * limit, total);
 
-  // Handle Account Deletion Confirmation
-  const handleConfirmDelete = async () => {
-    if (!accountToDelete) return;
-    setIsDeleting(true);
-    try {
-      const res = await dematAccountApi.deleteDematAccount(accountToDelete.id);
-      if (res && res.success) {
-        setToast({
-          isOpen: true,
-          variant: 'success',
-          title: 'Account deleted',
-          message: `${accountToDelete.holderName}'s account has been successfully deleted.`,
-        });
-        await loadAccounts();
-        await refreshDematAccounts();
-      } else {
-        setToast({
-          isOpen: true,
-          variant: 'error',
-          title: 'Cannot delete account',
-          message: res?.message || 'Failed to delete Demat account.',
-        });
-      }
-    } catch (err: any) {
-      setToast({
-        isOpen: true,
-        variant: 'error',
-        title: 'Cannot delete account',
-        message: err.message || 'An unexpected error occurred while deleting the account.',
-      });
-    } finally {
-      setIsDeleting(false);
-      setAccountToDelete(null);
-    }
+  const handleAccountUpdated = async (updated?: DematAccount) => {
+    setToast({
+      isOpen: true,
+      variant: 'success',
+      title: 'Account updated',
+      message: `${updated?.holderName || accountToEdit?.holderName || 'Demat'} account updated successfully.`,
+    });
+    await loadAccounts();
+  };
+
+  const handleAccountDeleted = async (_deletedId: number, forceDeleted: boolean) => {
+    setToast({
+      isOpen: true,
+      variant: 'success',
+      title: forceDeleted ? 'Account force deleted' : 'Account deleted',
+      message: forceDeleted
+        ? `${accountToDelete?.holderName || 'Account'} and all linked applications/records were removed.`
+        : `${accountToDelete?.holderName || 'Account'}'s account has been successfully deleted.`,
+    });
+    await loadAccounts();
   };
 
   const [showMobileSearch, setShowMobileSearch] = useState(false);
@@ -470,6 +456,17 @@ export const DematAccountsPage: React.FC = () => {
                                   <Eye className="w-3.5 h-3.5 mr-2 text-slate-400" />
                                   <span>View Details</span>
                                 </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuId(null);
+                                    setAccountToEdit(acc);
+                                  }}
+                                  className="w-full flex items-center px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                                  <span>Edit</span>
+                                </button>
                               </div>
                               <div className="py-0.5">
                                 <button
@@ -663,6 +660,17 @@ export const DematAccountsPage: React.FC = () => {
                                     <Eye className="w-3.5 h-3.5 mr-2 text-slate-400" />
                                     <span>View details</span>
                                   </Link>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveMenuId(null);
+                                      setAccountToEdit(acc);
+                                    }}
+                                    className="w-full flex items-center px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                                    <span>Edit details</span>
+                                  </button>
                                 </div>
                                 <div className="py-0.5">
                                   <button
@@ -760,69 +768,21 @@ export const DematAccountsPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Delete Confirmation Modal (Yes / No) */}
-      {accountToDelete && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150"
-          onClick={() => !isDeleting && setAccountToDelete(null)}
-        >
-          <div
-            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto animate-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-slate-900">Delete Demat Account</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Are you sure you want to delete{' '}
-                  <span className="font-semibold text-slate-900">
-                    {accountToDelete.holderName}
-                  </span>
-                  ? This action cannot be undone.
-                </p>
-                {accountToDelete.isDeletionBlocked ? (
-                  <div className="mt-2.5 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 leading-snug">
-                    <span className="font-semibold">Notice:</span>{' '}
-                    {accountToDelete.deletionBlockedReason ||
-                      `This holder profile has ${accountToDelete.linkedApplicationsCount || 0} linked application(s) and cannot be deleted.`}
-                  </div>
-                ) : accountToDelete.linkedApplicationsCount && accountToDelete.linkedApplicationsCount > 0 ? (
-                  <div className="mt-2.5 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 leading-snug">
-                    <span className="font-semibold">Notice:</span> This holder profile has{' '}
-                    <span className="font-bold">{accountToDelete.linkedApplicationsCount}</span> linked application(s) and cannot be deleted until those applications are removed or settled.
-                  </div>
-                ) : null}
-              </div>
-            </div>
+      {/* Edit Demat Account Modal */}
+      <EditDematAccountModal
+        account={accountToEdit}
+        isOpen={Boolean(accountToEdit)}
+        onClose={() => setAccountToEdit(null)}
+        onSuccess={handleAccountUpdated}
+      />
 
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setAccountToDelete(null)}
-                disabled={isDeleting}
-                className="w-full sm:w-auto"
-              >
-                No, Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                onClick={handleConfirmDelete}
-                isLoading={isDeleting}
-                className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white font-semibold"
-              >
-                Yes, Delete
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Delete / Force Delete Demat Account Modal */}
+      <DeleteDematAccountModal
+        account={accountToDelete}
+        isOpen={Boolean(accountToDelete)}
+        onClose={() => setAccountToDelete(null)}
+        onSuccess={handleAccountDeleted}
+      />
 
       {/* Bottom Info Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -830,8 +790,8 @@ export const DematAccountsPage: React.FC = () => {
           Self and Family / friend holders must have a unique PAN in this workspace. Third-party holders never store a PAN.
         </Alert>
 
-        <Alert variant="info" title="Linked records stay protected">
-          Accounts with linked applications or funding sources cannot be deleted. You can still edit permitted identity fields.
+        <Alert variant="info" title="Edit & force delete">
+          You can update holder details anytime. Deleting an account with linked applications requires confirming force delete to remove its associated records.
         </Alert>
       </div>
     </div>

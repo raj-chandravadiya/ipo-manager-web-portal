@@ -447,6 +447,7 @@ export interface LinkedApplicationItem {
 export interface DematAccountDetailData extends DematAccount {
   linkedApplicationsCount: number;
   activeApplicationsCount: number;
+  linkedFundingSourcesCount?: number;
   isDeletionBlocked: boolean;
   deletionBlockedReason: string | null;
   linkedApplications: LinkedApplicationItem[];
@@ -460,6 +461,7 @@ export interface CreateDematAccountPayload {
 }
 
 export interface UpdateDematAccountPayload {
+  holderTypeCode?: 'FAMILY_FRIEND' | 'THIRD_PARTY';
   holderName?: string;
   panNumber?: string | null;
   mobileNumber?: string;
@@ -478,8 +480,10 @@ export const dematAccountApi = {
   updateDematAccount: (id: number, payload: UpdateDematAccountPayload): Promise<ApiResponse<DematAccount>> => {
     return api.patch(`/demat-accounts/${id}`, payload) as unknown as Promise<ApiResponse<DematAccount>>;
   },
-  deleteDematAccount: (id: number): Promise<ApiResponse<null>> => {
-    return api.delete(`/demat-accounts/${id}`) as unknown as Promise<ApiResponse<null>>;
+  deleteDematAccount: (id: number, force = false): Promise<ApiResponse<null>> => {
+    return api.delete(`/demat-accounts/${id}`, {
+      params: force ? { force: true } : undefined,
+    }) as unknown as Promise<ApiResponse<null>>;
   },
 };
 
