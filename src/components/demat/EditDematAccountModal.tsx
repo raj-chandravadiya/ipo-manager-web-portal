@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import { useData } from '@/context/DataContext';
-import type { AccountHolderType, DematAccount } from '@/types';
+import type { DematAccount } from '@/types';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Badge } from '@/components/ui/Badge';
 
 interface EditDematAccountModalProps {
   account: DematAccount | null;
@@ -27,7 +26,6 @@ export const EditDematAccountModal: React.FC<EditDematAccountModalProps> = ({
 }) => {
   const { dematAccounts, updateDematAccount } = useData();
 
-  const [holderType, setHolderType] = useState<AccountHolderType>('FAMILY_FRIEND');
   const [holderName, setHolderName] = useState('');
   const [panNumber, setPanNumber] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
@@ -37,7 +35,6 @@ export const EditDematAccountModal: React.FC<EditDematAccountModalProps> = ({
 
   useEffect(() => {
     if (isOpen && account) {
-      setHolderType(account.holderType?.code || 'FAMILY_FRIEND');
       setHolderName(account.holderName || '');
       setPanNumber(account.panNumber || '');
       setMobileNumber(account.mobileNumber || '');
@@ -49,7 +46,7 @@ export const EditDematAccountModal: React.FC<EditDematAccountModalProps> = ({
 
   if (!isOpen || !account) return null;
 
-  const isOwnAccount = account.holderType?.code === 'OWN';
+  const holderType = account.holderType?.code || 'FAMILY_FRIEND';
 
   const clearFieldError = (field: keyof FormFieldErrors) => {
     if (fieldErrors[field]) {
@@ -112,22 +109,11 @@ export const EditDematAccountModal: React.FC<EditDematAccountModalProps> = ({
     setSubmitError(null);
 
     try {
-      const payload: {
-        holderTypeCode?: 'FAMILY_FRIEND' | 'THIRD_PARTY';
-        holderName: string;
-        panNumber: string | null;
-        mobileNumber: string;
-      } = {
+      const res = await updateDematAccount(account.id, {
         holderName: holderName.trim(),
-        panNumber: holderType === 'THIRD_PARTY' ? null : panNumber.trim().toUpperCase(),
+        panNumber: holderType === 'THIRD_PARTY' ? undefined : panNumber.trim().toUpperCase(),
         mobileNumber: mobileNumber.trim(),
-      };
-
-      if (!isOwnAccount && (holderType === 'FAMILY_FRIEND' || holderType === 'THIRD_PARTY')) {
-        payload.holderTypeCode = holderType;
-      }
-
-      const res = await updateDematAccount(account.id, payload);
+      });
       if (res.success) {
         onSuccess(res.data);
         onClose();
@@ -170,46 +156,6 @@ export const EditDematAccountModal: React.FC<EditDematAccountModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          {/* Holder Type */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-700">Holder type</label>
-            {isOwnAccount ? (
-              <div className="flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs">
-                <Badge variant="brand" size="sm">
-                  {account.holderType?.displayName || 'Self'}
-                </Badge>
-                <span className="text-[11px] text-slate-500">Primary workspace account</span>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/80 shadow-xs">
-                {[
-                  { code: 'FAMILY_FRIEND' as const, label: 'Family / Friend' },
-                  { code: 'THIRD_PARTY' as const, label: 'Third Party' },
-                ].map((opt) => {
-                  const isActive = holderType === opt.code;
-                  return (
-                    <button
-                      key={opt.code}
-                      type="button"
-                      onClick={() => {
-                        setHolderType(opt.code);
-                        setFieldErrors((prev) => ({ ...prev, panNumber: undefined }));
-                        setSubmitError(null);
-                      }}
-                      className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 ${
-                        isActive
-                          ? 'bg-white text-[#0e4b3e] shadow-xs font-bold'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
           {/* Holder Name */}
           <Input
             label="Holder name"
@@ -223,8 +169,8 @@ export const EditDematAccountModal: React.FC<EditDematAccountModalProps> = ({
             error={fieldErrors.holderName}
           />
 
-          {/* PAN Number (Hidden for THIRD_PARTY) */}
-          {holderType !== 'THIRD_PARTY' ? (
+          {/* PAN Number (Shown for OWN / FAMILY_FRIEND) */}
+          {holderType !== 'THIRD_PARTY' && (
             <Input
               label="PAN number"
               required
@@ -238,10 +184,6 @@ export const EditDematAccountModal: React.FC<EditDematAccountModalProps> = ({
               error={fieldErrors.panNumber}
               className="uppercase font-mono"
             />
-          ) : (
-            <div className="px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500">
-              Third-party holder profiles do not store a permanent PAN.
-            </div>
           )}
 
           {/* Mobile Number */}

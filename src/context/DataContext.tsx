@@ -39,7 +39,6 @@ interface DataContextType {
   updateDematAccount: (
     id: number,
     data: {
-      holderTypeCode?: 'FAMILY_FRIEND' | 'THIRD_PARTY';
       holderName?: string;
       panNumber?: string | null;
       mobileNumber?: string | null;
@@ -286,7 +285,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateDematAccount = async (
     id: number,
     data: {
-      holderTypeCode?: 'FAMILY_FRIEND' | 'THIRD_PARTY';
       holderName?: string;
       panNumber?: string | null;
       mobileNumber?: string | null;
@@ -294,7 +292,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ) => {
     try {
       const res = await dematAccountApi.updateDematAccount(id, {
-        holderTypeCode: data.holderTypeCode,
         holderName: data.holderName,
         panNumber: data.panNumber,
         mobileNumber: data.mobileNumber || undefined,
