@@ -10,7 +10,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { ipoApi, type ApiError } from '@/services/api';
-import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
+import { CURRENT_PRICE_STALE_MS, ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import type { IPO } from '@/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -240,7 +240,6 @@ export const IposPage: React.FC = () => {
       setCmpLoadingIds({});
       return;
     }
-    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
     const nowMs = Date.now();
     const listedIpos = pageIpos.filter((i) => i.status?.code === 'LISTED');
     if (listedIpos.length === 0) {
@@ -251,7 +250,7 @@ export const IposPage: React.FC = () => {
     const staleIds = listedIpos
       .filter((i) => {
         const ts = i.currentPriceFetchedAt ? Date.parse(i.currentPriceFetchedAt) : NaN;
-        return Number.isNaN(ts) || nowMs - ts > TWO_HOURS_MS;
+        return Number.isNaN(ts) || nowMs - ts > CURRENT_PRICE_STALE_MS;
       })
       .map((i) => i.id);
 

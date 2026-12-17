@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { usePrivacy } from '@/context/PrivacyContext';
-import { ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
+import { CURRENT_PRICE_STALE_MS, ENABLE_IPO_PREMIUM_DATA } from '@/config/features';
 import {
   applicationApi,
   ipoApi,
@@ -224,7 +224,6 @@ export const ApplicationsPage: React.FC = () => {
 
   const refreshStaleCmpForApps = useCallback(async (apps: Application[]) => {
     if (!ENABLE_IPO_PREMIUM_DATA) return;
-    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
     const nowMs = Date.now();
     const staleIpoIds: number[] = [];
     const seen = new Set<number>();
@@ -234,7 +233,7 @@ export const ApplicationsPage: React.FC = () => {
       if (!ipo?.id || ipo.status?.code !== 'LISTED' || seen.has(ipo.id)) continue;
       seen.add(ipo.id);
       const fetchedMs = ipo.currentPriceFetchedAt ? Date.parse(ipo.currentPriceFetchedAt) : NaN;
-      if (Number.isNaN(fetchedMs) || nowMs - fetchedMs > TWO_HOURS_MS) {
+      if (Number.isNaN(fetchedMs) || nowMs - fetchedMs > CURRENT_PRICE_STALE_MS) {
         staleIpoIds.push(ipo.id);
       }
     }
